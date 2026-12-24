@@ -18,7 +18,7 @@ path = "src/lib.rs"
 [dependencies]
 # 进程/内存/系统调用原语
 libc = "0.2"
-# E2EE 会话唯一线(§9 铁律 5):内嵌 4.1.0(vendor/e2ee;无 adb、无降级)
+# E2EE 会话唯一线(§9 铁律 5):内嵌 4.2.1(vendor/e2ee;无 adb、无降级)
 e2ee = { path = "vendor/e2ee", package = "E2EE-Experiment" }
 # 会话层异步运行时(与 e2ee 同一 runtime)
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "fs"] }

@@ -41,7 +41,13 @@ pub async fn serve(addr: &str) -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("介绍人开不了张（UDP {port} 被占）：{e}；茶馆照常。");
         }
     }
-    eprintln!("茶馆开张 {addr} —— 只接线，不识字，不留客。掌柜兼做介绍人（同门牌 UDP）。");
+    // 开张横幅说的是实际守着的地址（入参端口填 0 时系统分配的真端口）——
+    // 取不到时回退入参（响亮不装死）。
+    let bound = listener
+        .local_addr()
+        .map(|a| a.to_string())
+        .unwrap_or_else(|_| addr.to_string());
+    eprintln!("茶馆开张 {bound} —— 只接线，不识字，不留客。掌柜兼做介绍人（同门牌 UDP）。");
 
     // 等人的房间：房号 → 想搭线的那一端。
     // 房号由客人自选（双方带外约定，与暗号同路数）——茶馆只认号接线。
@@ -240,11 +246,14 @@ async fn splice(a: TcpStream, b: TcpStream) -> PairOutcome {
 /// 找茶馆：拨通、报房号、等到齐。返回接好的裸线，和这端该当的角色
 /// （后到者为发起方，先到者为应答方）。
 /// 这条线上随后跑的仍是 Noise——茶馆只是把它接了起来。
+/// 出行方式（P23）原样传入：茶馆本身可以在代理的另一头（比如 onion
+/// service），去茶馆的路跟去找任何人的路是同一种路。
 pub async fn enter(
     courier_addr: &str,
     room: u32,
+    outbound: &crate::person::Outbound,
 ) -> Result<(TcpStream, bool), Box<dyn std::error::Error>> {
-    let mut stream = TcpStream::connect(courier_addr).await?;
+    let mut stream = crate::person::connect_outbound(courier_addr, outbound).await?;
     write_frame(&mut stream, format!("JOIN {room}").as_bytes()).await?;
     // 等到齐：茶馆回「PAIRED I/R」或断开
     let deadline = tokio::time::Instant::now() + WAIT_FOR_PAIR;

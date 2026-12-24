@@ -9,7 +9,7 @@ description = "Deterministic Android unpacking pipeline for AI agents. Separate 
 [workspace]
 members = ["ci/verify", "eclosion"]
 
-# 内存卫生（随羽化内嵌 E2EE-Experiment 4.1.0 落地）：snow 的 vendored fork——
+# 内存卫生（随羽化内嵌 E2EE-Experiment 4.2.1 落地）：snow 的 vendored fork——
 # 上游 0.10.0 的会话密钥/链值/PSK/Kyber 私钥在 drop 后明文残留；fork 只加 zeroize，
 # 行为逐位相同（delta 见 eclosion/vendor/e2ee/vendor/snow/Cargo.toml 头注释）。
 # [patch] 只对 workspace 根生效（cargo 规则），故钉在这里而非 eclosion/vendor/e2ee/Cargo.toml。
@@ -34,7 +34,7 @@ libc = "0.2.191"
 flate2 = "1"
 # hunt 的 aes-128-cbc-tail 容器谓词块原语（第二战挣得的族知识；纯 Rust，CBC 手工链接无填充库）
 aes = "0.8"
-# 采集会话控制面（SKILL §10.4 E2EE 传输；与羽化共用内嵌 4.1.0）
+# 采集会话控制面（SKILL §10.4 E2EE 传输；与羽化共用内嵌 4.2.1）
 e2ee = { path = "eclosion/vendor/e2ee", package = "E2EE-Experiment" }
 # 会话层异步运行时（与 e2ee 同一 runtime）
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal"] }
