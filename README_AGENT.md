@@ -35,6 +35,7 @@ Exuvia 是一个**面向 AI Agent 的 Android 通用脱壳 / 修复流水线**�
 - 实战修正（真实样本驱动，全部机械规则、零厂商特判）：DEX 解析器按规范对齐（method_id 8B / type_list u16）；assets ELF 纳入清点与符号查表；so 内明文 DEX 机械扫描；PT_DYNAMIC 运行时视角双路径 + ELF64 全架构符号。
 - ci/verify（cargo workspace member，不进发行物）：register 语料登记 + check 原包对账——比对逻辑公开、样本私有。
 - 终点定义已拍板（2026-10 桌面化修订）：桌面三重验收（结构对账 + DEX 全量可解析 + 语义复原判定，§2.1）+ 忠实还原原则；真机只做最终确认，不进验收链。
+- 动态采集线 P1（2026-12-24）：exec 真机双轮收口——驱动返回值语义漂移根治 + 扫描调参实证 + 载荷三重身份闭合，见 §0.5.4。
 
 ## 0.5 战役档案（终态事实底座——接手 Agent 从这里继续）
 
@@ -118,6 +119,28 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
 --watch-write 2e40a0:100     # 写入者 PC+值
 --watch 2c5830               # x0-x7 调用现场
 ```
+
+### 0.5.4 动态采集线 P1：exec 真机双轮收口（2026-12-24，OPPO PGX110 / Android 15 / KernelSU(SukiSu Nova) + ditPro KPM 1.4.2）
+
+样本 = 自研开源应用（detect.screenshot）加固对（私有持有，零第三方样本纪律不变）。桌面机械剖析定性：**非抽取族**——壳桩 dex（4 类）+ 明文原 dex（2284 类 = 原 2278 + 壳增 6）+ 646KB 加密配置容器 + 四架构 libexec.so；family.id = `unknown`，证据全机械事实。
+
+**Round 1（17.4s，工单 perms=r--p 全图）**：机械链真机首通（闸门→握手→锚核对→拉起→直扫→判稳→carve→去重→打包→逐件对账），43 载荷 = 系统/boot dex 逐字节准确（意外的 carve 正确性语料）。三个真机事实落地：
+
+- **驱动返回值语义跨构建漂移**：SukiSu Nova KPM 加载下成功读 ret=0（11 月三轮实证为 ret=1）——channel.rs 按 §9 教义根治：返回值只作 syscall 级失败信号（负值），成功与否的终审永远是字节比对（握手金丝雀 / carve 头校验 / sha256 去重）。probe drv 同批实测 bytes_match=1 为证。
+- **base.apk 映射 = r--s**（MAP_SHARED），非 r--p；APK dex 条目不整段入图。
+- **应用运行时 dex 在 `oat/arm64/base.vdex`**：rw-p 图 2.06MB（= 壳 dex 14512B + 应用 dex 2107652B + vdex 开销），正是 ART 安装期 dexopt 的产物。
+
+**Round 2（2.4s，工单 perms=rw-p + max_size 4MB 尺寸窗）**：目标双载荷命中（vdex 图内 0x72f2f07044 / 0x72f2f0a8f4）：
+
+- 壳 dex 14512B：与 APK 条目 sha256 逐位一致（f1825eb8…）。
+- 应用 dex 2107652B：string_ids/type_ids 计数与桌面一致（9515/3066）；非字符串区逐位一致；字符串数据区 38.3% 清零 = **Android 15 vdex 字符串去重共享**（string data 外置进 vdex 共享段）。dex_identify 如实报空串（诚实负事实，非缺陷）。对本族无碍（原 dex 明文在 APK 静态可得）；对真动态战场无影响（InMemoryDexFile 不走 dexopt/vdex 路径）。
+- 156B 假载荷（anon:libc_malloc 图内，自洽 156B dex 头）：真机在场的诚实负事实，如实入册。
+
+**扫描调参方法论（AGENT 生成工单的操作课，暂未入 SKILL——§9 现行"载荷可落 r--p 匿名图"的表述不完整，载荷还可落文件承载图 r--s / rw-p vdex；方法论级变更留维护者裁决）**：首轮 maps.txt 取证 → 按图调 perms 与尺寸窗 → 二轮命中，两轮收敛正是"采集器零内置扫描策略、工单参数由 AGENT 按族给出"设计的预期工作形态。
+
+**runtime-log 证据流水修复**：初版 runtime-log 工件只含定位事件（318B，真机暴露）；直扫/判稳/身份/归属事件现统一经 log_ev 入工件（2941B）；engine_done 在 tar 打包后触发，如实留在裸 ev 不入工件。
+
+测试门禁：eclosion Linux（WSL Alpine）全套件绿（exec 两案 + fixture 锚定 + sim 全链）；Windows workspace 89 用例绿（本批变更全在 cfg(unix) 门内）；真机双轮 manifest errors 字段皆空。证据与工单存档：`workspace/exuvia-device-rounds/`（round1/round2/facts-handoff/wo-passive-001/wo-passive-002）。
 
 ---
 
