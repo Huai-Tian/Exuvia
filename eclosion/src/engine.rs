@@ -91,18 +91,20 @@ pub fn execute(
         }
         round += 1;
         let maps = ch.maps(pid).map_err(|e| ("maps".into(), e))?;
-        let hits = scan_payloads(ch, pid, &maps, &wo.extraction.scan, &mut *ev);
+        // runtime-log = 证据流水:直扫事件必须进工件(2026-12-24 真机轮暴露——
+        // 初版 dex_region/scan_round 走裸 ev,runtime-log 只有 3 条定位事件)
+        let hits = scan_payloads(ch, pid, &maps, &wo.extraction.scan, &mut log_ev);
         if hits == stable && !hits.is_empty() {
             stable_count += 1;
         } else {
             stable = hits;
             stable_count = if stable.is_empty() { 0 } else { 1 };
         }
-        ev("scan_round", json!({"round": round, "hits": stable.len(), "stable": stable_count}));
+        log_ev("scan_round", json!({"round": round, "hits": stable.len(), "stable": stable_count}));
         if stable_count >= poll.stable_rounds && !stable.is_empty() { break; }
         std::thread::sleep(std::time::Duration::from_millis(poll.interval_ms));
     }
-    ev("dex_stable", json!({"count": stable.len(), "rounds": round}));
+    log_ev("dex_stable", json!({"count": stable.len(), "rounds": round}));
 
     // ④ 挖取 + carve 校验 + sha256 去重
     let carve = &wo.extraction.scan.carve;
@@ -128,7 +130,7 @@ pub fn execute(
         seen_hash.push(hash);
         // 载荷身份(事件证据;识别逻辑零策略——只读头部表)
         let id = dex_identify(&raw);
-        ev("dex_identify", json!({"begin": format!("0x{begin:x}"), "map_path": mpath, "map_perm": mperm,
+        log_ev("dex_identify", json!({"begin": format!("0x{begin:x}"), "map_path": mpath, "map_perm": mperm,
             "type_ids": id.0, "string_ids": id.1, "classes": id.2, "packages": id.3}));
         payloads.push((*begin, raw));
     }
@@ -147,7 +149,7 @@ pub fn execute(
                 refs += count_needle(&buf, *begin).min(32); // 每图计数封顶防刷
             }
         }
-        ev("dex_object", json!({"begin": format!("0x{begin:x}"), "refs": refs}));
+        log_ev("dex_object", json!({"begin": format!("0x{begin:x}"), "refs": refs}));
     }
 
     // ⑥ 工件打包(tar.gz 唯一形态;随机工件名,铁律 4)

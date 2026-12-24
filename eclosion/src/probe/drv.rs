@@ -8,7 +8,9 @@
 //   触达   syscall(18, 0x268, req, cmd)     18=lookup_dcookie(fp_hook_syscalln,3 参)
 //   0x400 读  req[40B]: pid:u32@+0x00 | addr:u64@+0x08 | buf:u64@+0x10
 //                       | size:u64@+0x18 | flags:u32@+0x20
-//             返回 1=成功 0=失败;数据 copy_to_user 进 buf
+//             返回值不作判据(§9 教义:成功以字节比对为准)——2026-11 逆向记录
+//             为 1=成功/0=失败,2026-12-24 同 cmd 实测成功读 ret=0(probe 输出
+//             bytes_match=1 同批在场);版本间漂移,本探针只报事实不裁决。
 //   0x100 模块基址 req[24B]: pid:u32@+0x00 | name_ptr:u64@+0x08 | base:u64@+0x10(回写)
 //   另有 0x401 批量读 / 0x50 查 pid / 0x200 写 / 0x40,0x41 进程隐藏
 // 安全:本探针只触碰 0x400/0x100 读类命令;写与隐藏永不测试;
