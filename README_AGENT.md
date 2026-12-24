@@ -36,6 +36,7 @@ Exuvia 是一个**面向 AI Agent 的 Android 通用脱壳 / 修复流水线**�
 - ci/verify（cargo workspace member，不进发行物）：register 语料登记 + check 原包对账——比对逻辑公开、样本私有。
 - 终点定义已拍板（2026-10 桌面化修订）：桌面三重验收（结构对账 + DEX 全量可解析 + 语义复原判定，§2.1）+ 忠实还原原则；真机只做最终确认，不进验收链。
 - 动态采集线 P1（2026-12-24）：exec 真机双轮收口——驱动返回值语义漂移根治 + 扫描调参实证 + 载荷三重身份闭合，见 §0.5.4。
+- 动态采集线 P3（2026-12-24）：E2EE 4.2.1 通信轮真机收口——WiFi 反拨全链 + 守护生命周期动词 + vdex 字节漂移定性，见 §0.5.5。
 
 ## 0.5 战役档案（终态事实底座——接手 Agent 从这里继续）
 
@@ -141,6 +142,16 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
 **runtime-log 证据流水修复**：初版 runtime-log 工件只含定位事件（318B，真机暴露）；直扫/判稳/身份/归属事件现统一经 log_ev 入工件（2941B）；engine_done 在 tar 打包后触发，如实留在裸 ev 不入工件。
 
 测试门禁：eclosion Linux（WSL Alpine）全套件绿（exec 两案 + fixture 锚定 + sim 全链）；Windows workspace 89 用例绿（本批变更全在 cfg(unix) 门内）；真机双轮 manifest errors 字段皆空。证据与工单存档：`workspace/exuvia-device-rounds/`（round1/round2/facts-handoff/wo-passive-001/wo-passive-002）。
+
+### 0.5.5 动态采集线 P3：E2EE 通信轮真机收口（2026-12-24，手机热点真局域网，载体 4.2.1）
+
+**会话全链（35.9s，23 事件）**：守护经热点 WiFi 反拨主机 10.169.95.52:43190 → 接线 → 工单派发（锚 3b9413b7…）→ ack accepted → 事件流（锚定/pid/直扫/判稳/身份/归属）→ done + manifest → tar.gz 文件族 45507B 收讫 → 逐件 sha256 验货通过 → 5 工件落 `exuvia-device-rounds/collect-001/`（tar.gz 原包 + 逐件解开 + manifest.json + events.jsonl）。传输与控制面全程 E2EE 加密会话；adb 仅开发期拉起守护用（产品形态 = Termux+su 手动启动，铁律 5 的"无 adb"约束传输面，如实标注）。校园网 VLAN/AP 隔离先期排除了公共 WiFi 路径（nc 超时实测），真局域网路径一次通。
+
+**vdex 字节漂移定性（新设备事实，方法论级）**：本轮壳 dex sha（e31971af…）≠ 昨日 round2（f1825eb8…，当时与 APK 条目逐位一致）。字节对直方图定性：全部差异为（原字节→0）清零对，无 opcode 改写对——**跨 dex 轮的字符串去重外置扩散了**（昨日仅应用 dex 清零 38.3%，本轮连壳 dex 也清零 38.9%，应用 dex 42.4%）。结论：vdex 内 dex 副本字节形态跨 dexopt 周期不稳定，"与 APK 条目逐位一致"不是稳定不变量；稳定不变量 = 头自洽（magic/file_size）+ 计数表一致（string_ids/type_ids）+ **会话内 stable_rounds 逐轮 sha256 一致**——poll.stable_rounds 的设计意义被设备事实反向坐实。字节级忠实副本的来源是 base.apk 本体（r--s 图承载），vdex 副本是 dexopt 的派生品。对真动态战场无影响（InMemoryDexFile 不走 dexopt/vdex 路径）。
+
+**守护生命周期动词真机裁决**：status/stop 在真机全部正确（status 报 alive:true + 状态回读；stop SIGTERM 优雅退出 + 状态目录零残留）；缺 ECLOSION_SECRET 时响亮拒绝且不留状态目录（真机实证）。一处环境插曲定性：首场会话结束后守护死于非优雅路径（状态目录残留、状态文件 mtime 与会话切换时点吻合）——根因是开发侧 adb shell 宿主被端时 SIGHUP 波及子进程，非守护缺陷；`nohup setsid` 脱离会话形态复测：守护存活（PPID=1）、生命周期动词全绿。开发期正确拉起形态入档：`ECLOSION_SECRET=… nohup setsid … &`（生产形态不受影响）。
+
+**里程碑状态**：P1（exec 本地直采）+ P2（载体 4.2.1 换血）+ P3（通信轮）全部收口。被动回路双形态（exec 直采 / run+collect 会话）真机均毕业；SKILL §10 DRAFT v0 转正条件 = passive+active 双回路真机验证，active 回路未开工，契约维持 DRAFT。下一站 P4：主动回路（触发器设计需维护者裁决——触发 ≠ 注入铁律内）。
 
 ---
 
