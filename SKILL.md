@@ -358,6 +358,16 @@ guidance = [
 
 **被动定位通路（2026-11-06 设备实证修正 11-03"走读唯一线"裁定）= 载荷直扫主通路 + 结构走读旁证**：教义"挂住 ART 标准入口即挂住所有壳"的纯读版，三轮上机（Android 15 / arm64 / 族 3 样本）后的落地形态——① **载荷直扫** = 对目标进程可读图做 dex 魔数字节扫 + 版本白名单（035–041）+ header.file_size 自洽，三轮三中（2MB 载荷落 r--p 匿名图），零偏移、与机型无关——裁定#29 通用自证层的直扫形态（自证 = 载荷头自洽校验，不依赖任何预设偏移），为定位主通路；② **反查归属** = 以载荷地址为针反扫可写图定位持有者结构，作元数据旁证；③ **结构走读降级为非关键旁证**——Runtime → DexFile 结构枚举在 Java 堆边界证死：ART arm64 堆内引用为 32 位压缩指针，u64 原生指针走读不可穿越（深度 10 / 20000 节点 / 父链追踪全灭），DexFile 持有者经 Java 侧引用挂接，故走读不进工单、证据入 runtime-log。11-03"magic 扫描删除"针对的是捡游离缓冲的漏式启发式，与带自证的载荷直扫语义不同，非回退；"未注册 = 未运行 = 非采集目标"的收集语义不变——覆盖增量由主动触发负责（族 3 按需解密实证：仅已运行界面涉及的 dex 可扫到）。目标定位：按包名找进程（Android 进程名通常为包名）。诚实成本三则：① ART 内部结构非稳定 ABI——载荷直扫天然免疫（不读结构）；走读快表（按 libart.so build ID 索引的实测偏移数据文件）随走读一同降级为旁证辅助，自证永不跳过、表不符响亮拒绝的纪律不变；② Runtime 单例经 libart.so 导出符号定位（root 读 `/system/lib64/libart.so` 解析，零痕迹）；③ 外部读取活体内存有并发突变风险——复用"连续 N 轮一致判稳"（poll.stable_rounds，§10.1）。协议面（§10.1 scan 段语义重写为载荷直扫）随本裁定落地——路线图分段：探针先行、协议后落。
 
+**主动触发线（2026-12-24 维护者裁决，此前"触发器形态另行立项"的占位就此落定）**：覆盖增量由主动触发负责，其形态钉死为四款：
+
+- **战场边界**：采集线只攻新一代企业级壳；旧壳由既有工具生态服务（修复线对 dump 来源不可知，第三方脱壳器产物喂 `--dump` 照收，生态位由此承接，采集线不与旧壳工具竞争）。按现代商业壳产品档位对齐武器：基础档整体壳 = 被动直扫（已毕业）；进阶档抽取+回填 = B 内核写触发（第一战场）；旗舰档 VMP/dex2c = L3 等义语义（修复线已毕业，采集侧远期）。
+- **不变量（注入否决令的根据成文）**：目标进程地址空间内永远不出现我方可过滤之物；判据 = 目标能观察到什么，不是我们在哪按按钮——间接手段以后果论（此不变量同时是"触发 ≠ 注入读数"的裁定依据）。
+- **主战场 B = 内核写触发**：经 phys_write（协议合法通道，工单 stealth.driver.channels 在册）翻转壳自身决策数据位。型谱三档：B1 全局解密开关型，翻位即全量；B2 用后重加密型，翻位后执行态明文逐轮累积收割；B3 密钥现场派生型，无位可翻，诚实进欠账清单。写配方 = 每族静态侦察定位（外包循环主工作流）→ fence 存配方 → 羽化机械执行；写位须避开自校验区（壳普遍只哈希代码段，配置完整性材料如 af.bin/signed.bin 类为首要研究点）。先行者定位（2026-12-24 调研入档）：FART 式全量主动调用是领域共识但全部进程内实现（ROM/Xposed/Frida，违本不变量，且壳按 /data/fart、unpacker.config 等指纹反查）；BPFDex（TIFS 2025）与 Purifire 均选内核立足点但止步于被动观测与规避，**内核侧主动触发至今无人占位**。
+- **地基 A = 外部输入**：引擎既有 am start 即地基全部，不为触发扩兵（Intent 矩阵等增强一律不立项）；A 的意义是让 B2 型翻转后"目标在跑"从而明文累积。
+- **远期备选 C = 克隆替身**（user 99 / 宿主虚拟化，脏手段由替身吸收）：不进路线图；重返条件 = 出现真实样本同时满足 B3 型 + 目标方法输入不可达 + 必须拿到（三次法则），BlackDex 被壳点名包名为其存活率实证。
+- **永久否决 D = Zygote/宿主注入**：对字面"未注入目标进程"成立，但继承映射以后果论违不变量，否决。
+- **防御补强（卫生目录待生长项，非触发器）**：Purifire 式内核侧结果伪造——对壳的痕迹读取（配置文件探测、反查指纹）返回"不存在"，与 hide_proc 同族，候选入 §10.3 通道集。
+
 **真机验证最小化**（2026-11-06 维护者裁定）：真机测试只在必要时发起、尽可能留到最后、同一问题不重复上机——桌面静态分析、沙箱模拟、qemu 冒烟先行耗尽，每一次真机轮次都必须有新信息增量。
 
 ## 10. Collector contracts — DRAFT v0（采集契约三件套 + 会话词汇表）
@@ -619,7 +629,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.13.7
+SKILL_VERSION: 1.14.0
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 4    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -656,4 +666,5 @@ session_version: 1
 - 1.13.6: 实现落地（无协议变更）——羽化守护与主机端双双实装，出口门"模拟环境全链自走通（零真机）"达成：① **守护骨架**（1.13.4 "run/stop/status 占位响亮未实现" 改写为实装）：run = 反向拨号 + 断线带抖动重拨；stop = SIGTERM + 僵尸态识别（kill(pid,0) 对僵尸仍"成功"，活性另认 /proc 状态字）；status = 活性回读；状态目录随机命名（铁律 4）；配对秘密仅经环境变量出示（argv 会进 /proc cmdline，不走）。② **驱动 profile v1**：transport 分 syscall/file 两形态，ops 能力表 + 请求布局枚举；内置 ditpro-rw 1.4.2（RE 实测 ABI）；file 形态为桌面自测专用模拟通道。③ **采集引擎**：锚定已装应用（sha256 不符响亮拒绝）→ pid 定位（缺席时 am start 目标组件）→ 载荷直扫判稳 → carve 自证 + sha256 去重 + 载荷身份直读（string/type 表 + 包名前缀挖掘）→ 反查归属旁证 → tar.gz（0600）→ manifest v2 全字段。④ **主机端 `exuvia collect --run`**（§10.4 词表消费端）：监听等反拨 → 工单闸门同纪律 → 派单（工单锚 = 派单 Value 序列化 sha256，与守护侧算法逐位对齐）→ done 回显核验 → 文件族收讫 → tar.gz 逐件对账 manifest.artifacts；Ctrl+C = workorder.cancel 实发。⑤ E2EE 4.1.0 库级内嵌（去 linux-only 桌面发现依赖与 ffi 成员；snow 经仓根 [patch.crates-io] 接 zeroize 分叉——依赖方 patch 段不生效是 cargo 规则）；羽化侧 serde 契约 = 手写镜像类型 + fixture_anchor 测试锚 SKILL 夹具（漂移即红），不引路径依赖以保 aarch64-musl/android 构建。CI 双向互操作实证（剧本假守护↔真主机、真守护↔真主机两案）。协议版本不动（workorder 4 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.13.6 同 commit。
 - 1.13.2: 协议变更——传输线与命名单元重裁（2026-10-24 维护者裁定链）：① `$schema` 去 collector 中缀（`exuvia.workorder` / `exuvia.manifest` / `exuvia.hygiene`，与静态六物平齐——执行者身份退出协议字段）；② 工单删 `result_channel`（`ResultMethod`/`ArchiveKind`/`WoResultChannel` 随废）——传输唯一线 = E2EE 加密 TCP 会话、归档唯一形态 = tar.gz，文字约定不占字段；③ `target.launch_activity` 改必填（启动目标恒为采集器职责，采集器 am start）；④ `stealth.kpm`→`stealth.driver`、manifest `kpm`→`driver`（KpmReq/KpmChannel/KpmStatus → DriverReq/DriverChannel/DriverStatus——任何读写内核驱动同走一字段，KPM / 独立 .ko 等形态皆可，通道值 phys_read/phys_write/hide_proc 不变）；⑤ 卫生布尔 `no_tcp` 删除（会话线是唯一网络通道为构造事实）；⑥ §9 铁律 5 重写：无 adb——传输与执行走 E2EE 加密 TCP 会话（守护进程反向拨号、设备零监听口、配对共享秘密 + 门闩机钥认证、逐会话新密钥、流量形状混淆），守护进程由用户手动启停，无降级无备选；铁律 4 括注与 §9/§10 残留 frida 字样扫净，卫生目录 transport 通道重写为 E2EE 会话面（残余 = /proc/net/tcp 已建立连接，内核 /proc 过滤原语承载）；⑦ §10 引言增外包循环五角色两线对照表 + 采集验收门四层骨架对齐（①语法 = 魔数+结构可解析 ②范围+哈希 = 产物对账+齐套 ③语义 = 驱动通道回读+env-gates 核验 ④判决 = 覆盖增量）。WORKORDER_VERSION 3 / MANIFEST_VERSION 2 / HYGIENE_VERSION 2，SKILL_VERSION 1.13.2 同 commit。
 - 1.13.7: 载体换血（无协议变更）——E2EE 载体锚定 4.1.0→**4.2.1**（2026-12-24 维护者裁决"通信轮前升"，真机通信轮前完成以免烧旧载体打的设备轮）：vendored 副本按 4.1.0 期同配方换血（去 CLI/ffi、snow 分叉经仓根 patch——对账 fork 内容零差异未动）；4.2.0 新面 `Outbound`/`born_with` add-only，羽化与主机消费的 API 签名零变更，代码零改动；4.1.0↔4.2.1 文件互传互通（断代仅对 ≤4.0.0），§9 铁律 5 锚定文本同步。协议版本不动（workorder 4 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.13.7 同 commit。
+- 1.14.0: 理念增订（无协议变更）——§9 新增**主动触发线**小节，2026-12-24 维护者裁决落定：① 战场边界（采集线只攻新一代企业级壳，旧壳由既有工具生态服务、修复线 dump 来源不可知承接生态位）；② 注入否决令的根据成文为不变量（目标进程地址空间内零我方可过滤之物，间接手段以后果论）；③ 主战场 B = 内核写触发（phys_write 翻转壳自身决策数据位，B1/B2/B3 型谱与诚实边界，写配方走外包循环主工作流，避自校验区；先行者调研入档：FART 全量主动调用全部进程内实现、BPFDex(TIFS'25)/Purifire 止步内核被动观测与规避、内核侧主动触发无人占位）；④ 地基 A = 外部输入不扩兵；⑤ C 克隆替身出册为远期备选（重返过三次法则）；⑥ D Zygote 注入永久否决（后果违不变量）；⑦ Purifire 式内核侧结果伪造记为卫生目录待生长项。第一战场 = 抽取族修复战役样本（运行时回填型）。协议版本不动（workorder 4 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.14.0 同 commit。
 - Before adapting to a new environment, compare `exuvia --version` against these.
