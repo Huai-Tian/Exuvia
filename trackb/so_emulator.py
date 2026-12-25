@@ -1415,7 +1415,29 @@ def main():
                     help='skip running .init_array before the entries (real loaders run it at '
                          'load time; shells stash table allocators there — Battle-1 init[2] '
                          'sets the runtime-table pointer the JNI_OnLoad SM4 decrypt needs)')
+    ap.add_argument('--record', metavar='FILE',
+                    help='现场录像: write argv + full result JSON to FILE (parent dirs auto-'
+                         'created; ERROR runs record too — the crash scene is the evidence). '
+                         'The file is an evidence slice: drop it in the debt evidence dir, '
+                         'register sha256 in the evidence manifest, and the workpackage '
+                         'pipeline carries it to the analyzing LLM (流水线语义, not a plea).')
     args = ap.parse_args()
+
+    def record_write(payload):
+        # 现场录像(r36,维护者 2026-12-25 裁决"要做"): 一次运行 = 一份完整现场
+        # (argv 复现 + 全部事件/寄存器/产物索引)。成功与崩溃都录——下游智能
+        # 消费的是证据文件,不是 stdout。落盘失败响亮退出(证据不能静默丢)。
+        if not args.record:
+            return
+        import os
+        rec = {'argv': sys.argv[1:], 'result': payload}
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(args.record)), exist_ok=True)
+            with open(args.record, 'w') as fh:
+                json.dump(rec, fh, indent=1)
+        except OSError as e:
+            print(json.dumps({'error': 'E_RECORD', 'detail': str(e)}))
+            sys.exit(3)
 
     data = open(args.so, 'rb').read()
     try:
@@ -1879,12 +1901,14 @@ def main():
             except Exception:
                 pass
         dump_fixed_regions()
-        print(f'{{"error":"E_EMU","detail":"{e}","pc":"0x{uc.reg_read(UC_ARM64_REG_PC):x}",'
+        err_out = json.loads(f'{{"error":"E_EMU","detail":"{e}","pc":"0x{uc.reg_read(UC_ARM64_REG_PC):x}",'
               f'"entry":"0x{entries[idx][0]:x}",'
               f'"init_array_ran":{json.dumps(init_ran)},'
               f'"regs":{json.dumps(regs)},'
               f'"svc_events":{json.dumps(svc_events)},'
               f'"watch":{json.dumps(watch_events)}}}')
+        record_write(err_out)
+        print(json.dumps(err_out, indent=2))
         sys.exit(1)
 
     ret = uc.reg_read(UC_ARM64_REG_X0)
@@ -1919,6 +1943,7 @@ def main():
         out['once_pending'] = ['0x%x' % f for f in once_pending]
     if args.java:
         out['registered_natives'] = {f'{k[0]}{k[1]}': f'0x{v:x}' for k, v in regs.items()}
+    record_write(out)
     print(json.dumps(out, indent=2))
 
 

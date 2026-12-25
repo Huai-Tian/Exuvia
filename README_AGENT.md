@@ -308,7 +308,7 @@ release = 两个平台二进制 + SKILL.md + checksums。**纯文件，无目录
 
 | 工具 | 职责 |
 |---|---|
-| so_emulator.py | so 黑盒执行器（unicorn：ELF64 映射 + RELATIVE/GOT 重定位 + bionic libc 语义层 + JNI 假世界（RegisterNatives 捕获/SDK 喂值）+ --fs/--poke/--load 跨文件桥 + --sig-file/--utf8-file 喂值通道 + **emutls 契约仿真**（TLS 字符串离线物化）） |
+| so_emulator.py | so 黑盒执行器（unicorn：ELF64 映射 + RELATIVE/ABS64 重定位 + bionic libc 语义层 + JNI 假世界（RegisterNatives 捕获/SDK 喂值）+ --fs/--poke/--load 跨文件桥 + --sig-file/--utf8-file 喂值通道 + emutls 契约仿真（TLS 字符串离线物化）+ logcat 桥（壳自述捕获）+ `--record` **现场录像**（argv+完整结果落证据切片，成功/崩溃双路都录——维护者 2026-12-25 裁决，流水线证据形态） |
 | jnitrace.py | JNI 语义追踪器（fake JNIEnv + token world：`--init` 运行时预热 / `--seed-dex` clinit 静态域播种 / `--arms`/`--arms-max` 空值守卫递归枚举——翻转集 BFS，守卫套守卫深度覆盖）——dex2c 族方法体恢复的前半 |
 | trace2smali.py | trace → smali 编译器（`--sigs`/`--sigs-dex` 签名来源；ART 校验三规则内建：hex jvalue=字面量、check-cast 对齐 receiver、4-bit 寄存器低刮擦带+invoke-interface）——dex2c 族的后半 |
 | dexcontainer.py | 尾部容器 dex 重建（profile 驱动：[stub dex][加密头][dex 体][子容器]；per-dex sha1+adler 自校验 oracle，不可能假阳性） |

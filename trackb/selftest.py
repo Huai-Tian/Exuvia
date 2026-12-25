@@ -63,14 +63,31 @@ def test_so_emulator():
     with tempfile.TemporaryDirectory() as td:
         so = os.path.join(td, 'synthetic.so')
         open(so, 'wb').write(build_minimal_arm64_elf())
+        # 现场录像(r36): --record 把 argv+完整结果落盘,成功与崩溃两路都录
+        rec_p = os.path.join(td, 'evid', 'rec-pass.json')
         r = subprocess.run(
-            [sys.executable, os.path.join(HERE, 'so_emulator.py'), so, '--fn', '0x1000'],
+            [sys.executable, os.path.join(HERE, 'so_emulator.py'), so, '--fn', '0x1000',
+             '--record', rec_p],
             capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, f'so_emulator exit {r.returncode}: {r.stderr}'
         out = json.loads(r.stdout)
         got = int(out['return'], 16)
         assert got == 0x1234, f'expected return 0x1234, got 0x{got:x}'
-        print(f'so_emulator OK: synthetic fn returned 0x{got:x}')
+        rec = json.load(open(rec_p))
+        assert rec['argv'][:4] == [so, '--fn', '0x1000', '--record'], f'argv 复现现场: {rec["argv"]}'
+        assert int(rec['result']['return'], 16) == 0x1234, '录像携带完整结果'
+        # 崩溃路径也录(0x2000 = 0 不可映射区外,合成 ELF 只有 0x1000 段)
+        rec_e = os.path.join(td, 'evid', 'rec-crash.json')
+        r2 = subprocess.run(
+            [sys.executable, os.path.join(HERE, 'so_emulator.py'), so, '--fn', '0x3000',
+             '--record', rec_e],
+            capture_output=True, text=True, timeout=60)
+        assert r2.returncode != 0, '崩溃运行非零退场'
+        rec2 = json.load(open(rec_e))
+        assert rec2['result'].get('error') == 'E_EMU', f'崩溃现场入录像: {rec2["result"].get("error")}'
+        assert 'regs' in rec2['result'], '崩溃寄存器快照在录像里'
+        print(f'so_emulator OK: synthetic fn returned 0x{got:x}; '
+              f'recording pass+crash both written (evidence slices)')
     # raw-syscall bridge (r27): synthetic fn does openat(path)+read(fd,buf,16)
     # through 'mov x8,#N; svc #0' stubs — the --fs world must serve the file and
     # the fd table must carry fd/lseek state across BOTH svc calls.
