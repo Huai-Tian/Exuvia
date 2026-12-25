@@ -1146,6 +1146,149 @@ def test_fidelity():
     print('fidelity OK: self-compare IDENTICAL-CLASSSET, foreign dex DIVERGENT')
 
 
+def _mk_dex_bodies(variant):
+    """Synthetic 035 DEX with real code_items: class Bodied { m1 m2 (concrete
+    bodies) m3 (native stub) }.  Two-pass assembly: method-entry code offsets
+    are back-filled after the class_data length settles (uleb placeholder
+    upper-bounds the size; offsets < 0x4000 keep uleb 2-byte and the length
+    assertion holds).  variant:
+      'identical' — the canonical form
+      'mismatch'  — m2's insns differ (one word flipped)
+      'stub'      — m1 becomes a native stub (code_off=0) = extraction form
+    Shared by the fidelity L6 body-fingerprint anchors (zero-sample: the
+    extraction signature must fire on synthetic shapes, never real packs)."""
+    import struct as st
+    import hashlib as hl
+    import zlib
+
+    def uleb(v):
+        out = b''
+        while True:
+            b = v & 0x7F
+            v >>= 7
+            out += bytes([b | (0x80 if v else 0)])
+            if not v:
+                return out
+
+    strings = [b'Lcom/example/Bodied;', b'm1', b'm2', b'm3', b'V']
+    n_str, n_type, n_proto, n_meth, n_cls = 5, 2, 1, 3, 1
+    str_ids_off = 0x70
+    type_ids_off = str_ids_off + n_str * 4
+    proto_ids_off = type_ids_off + n_type * 4
+    method_ids_off = proto_ids_off + n_proto * 12
+    class_defs_off = method_ids_off + n_meth * 8
+    data_off = class_defs_off + n_cls * 32
+    blob = b''
+    str_offs = []
+    for s in strings:
+        str_offs.append(data_off + len(blob))
+        blob += bytes([len(s)]) + s + b'\x00'
+    class_data_off = data_off + len(blob)
+
+    if variant == 'stub':
+        entries = [(0, 0x101, 0), (1, 1, 'c2'), (1, 0x101, 0)]  # m1 extracted
+    else:
+        entries = [(0, 1, 'c1'), (1, 1, 'c2'), (1, 0x101, 0)]
+
+    def cd_bytes(c1, c2):
+        b = uleb(0) + uleb(0) + uleb(0) + uleb(3)
+        for d, a, c in entries:
+            b += uleb(d) + uleb(a) + uleb(c if not isinstance(c, str) else {'c1': c1, 'c2': c2}[c])
+        return b
+
+    cd_len = len(cd_bytes(0x3F3F, 0x3F3F))  # 2-byte uleb upper bound
+    c1_off = class_data_off + cd_len
+    c2_off = c1_off + 18  # code_item C1: 16B header + 1 insn word
+    cd = cd_bytes(c1_off, c2_off)
+    assert len(cd) == cd_len, 'code offset crossed the uleb size class'
+
+    c1 = st.pack('<HHHH', 1, 0, 0, 0) + st.pack('<II', 0, 1) + st.pack('<H', 0x000E)
+    m2_word = 0x1234 if variant == 'identical' else 0x4321  # mismatch flips one insn word
+    c2 = st.pack('<HHHH', 2, 1, 1, 0) + st.pack('<II', 0, 3) + st.pack('<HHH', 0x1000, m2_word, 0x000E)
+    map_off = c2_off + len(c2)
+
+    out = bytearray(0x70)
+    out[0:8] = b'dex\n035\x00'
+    out += st.pack('<IIIII', *str_offs)
+    out += st.pack('<II', 0, 1)              # type_ids: Bodied, V
+    out += st.pack('<IHHI', 4, 1, 0, 0)      # proto: shorty idx 4 ("V"), ret type 1 (V), no params
+    for i in range(3):
+        out += st.pack('<HHI', 0, 0, 1 + i)  # method_ids: class 0, proto 0, name idx m1/m2/m3
+    out += st.pack('<IIIIIIII', 0, 1, 0xFFFFFFFF, 0, 0xFFFFFFFF, 0, class_data_off, 0)
+    out += blob + cd + c1 + c2
+    entries_map = [(0x0000, 1, 0), (0x0001, n_str, str_ids_off), (0x0002, n_type, type_ids_off),
+                   (0x0003, n_proto, proto_ids_off), (0x0005, n_meth, method_ids_off),
+                   (0x0006, n_cls, class_defs_off), (0x2001, 1, class_data_off),
+                   (0x2002, 2, c1_off), (0x1000, 1, map_off)]
+    out += st.pack('<I', len(entries_map))
+    for t, c, o in entries_map:
+        out += st.pack('<HHII', t, 0, c, o)
+    st.pack_into('<II', out, 0x38, n_str, str_ids_off)     # string_ids
+    st.pack_into('<II', out, 0x40, n_type, type_ids_off)   # type_ids
+    st.pack_into('<II', out, 0x48, n_proto, proto_ids_off)  # proto_ids
+    st.pack_into('<II', out, 0x50, 0, 0)                   # field_ids (none)
+    st.pack_into('<II', out, 0x58, n_meth, method_ids_off)  # method_ids
+    st.pack_into('<II', out, 0x60, n_cls, class_defs_off)  # class_defs
+    st.pack_into('<II', out, 104, len(out) - data_off, data_off)  # data_size, data_off
+    st.pack_into('<I', out, 52, map_off)
+    st.pack_into('<I', out, 32, len(out))
+    st.pack_into('<I', out, 36, 0x70)
+    st.pack_into('<I', out, 40, 0x12345678)
+    out[12:32] = hl.sha1(bytes(out[32:])).digest()
+    st.pack_into('<I', out, 8, zlib.adler32(bytes(out[12:])) & 0xFFFFFFFF)
+    return bytes(out)
+
+
+def test_fidelity_bodies():
+    """fidelity L6 body fingerprints: identical / mismatch (weak) / the
+    extraction signature (dump-side stub, ref-side body)."""
+    import tempfile, os
+    import fidelity
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, 'a.dex')
+        q = os.path.join(td, 'b.dex')
+        open(p, 'wb').write(_mk_dex_bodies('identical'))
+        open(q, 'wb').write(_mk_dex_bodies('identical'))
+        rep = fidelity.report(p, q)
+        assert rep['members'].get('reliable'), 'synthetic walk must be reliable'
+        b = rep['bodies']
+        assert b['reliable'], 'body walk must be reliable on synthetic 035'
+        assert b['identical'] == 2 and b['mismatch'] == 0 and b['stub_vs_body'] == 0, b
+        assert b['both_stub'] == 1, 'the shared native stub m3 must classify as both_stub'
+        # mismatch: one insn word flipped in the ref-side m2
+        open(q, 'wb').write(_mk_dex_bodies('mismatch'))
+        rep = fidelity.report(p, q)
+        b = rep['bodies']
+        assert b['mismatch'] == 1 and b['identical'] == 1, b
+        assert any('m2' in str(x) for x in b['mismatch_sample']), b['mismatch_sample']
+        # extraction signature: dump-side m1 is a native stub, ref keeps the body
+        open(p, 'wb').write(_mk_dex_bodies('stub'))
+        rep = fidelity.report(p, q)
+        b = rep['bodies']
+        assert b['stub_vs_body'] == 1, 'the extraction signature must fire on dump-side stubs'
+        assert b['identical'] == 1 and b['mismatch'] == 0, b
+    print('fidelity L6 OK: identical / mismatch(weak) / extraction signature all fire')
+
+
+def test_verify_device():
+    """verify_device (the gate after the five): environment errors are
+    LOUD exit-2, never a traceback. Anchored on a broken --adb path so the
+    test needs no device and no adb binary (environment-independent)."""
+    import subprocess
+    r = subprocess.run([sys.executable, os.path.join(HERE, 'verify_device.py'),
+                        'whatever.apk', '--package', 'com.example', '--activity', '.Main',
+                        '--adb', os.path.join(HERE, 'definitely-not-an-adb')],
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 2, 'missing adb must be a loud exit-2, got %d: %s' % (
+        r.returncode, r.stderr[-300:] if r.stderr else r.stdout[-300:])
+    assert 'ENV-ERROR' in (r.stdout + r.stderr), 'the loud message must name itself'
+    assert 'Traceback' not in (r.stdout + r.stderr), 'environment errors are not tracebacks'
+    r = subprocess.run([sys.executable, os.path.join(HERE, 'verify_device.py'), '--help'],
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, '--help must exit 0'
+    print('verify_device OK: broken adb -> loud exit-2, --help clean')
+
+
 def test_dexdoctor():
     """dexdoctor (r31): triage + first-aid for wounded dumps. Each planted
     pathology must heal back to the EXACT original bytes (the golden test)."""
@@ -1595,4 +1738,6 @@ if __name__ == '__main__':
     test_jnitrace_arms()
     test_upxunpack()
     test_stubsafe_ctor_stub()
+    test_fidelity_bodies()
+    test_verify_device()
     print('trackb selftest: ALL GREEN')

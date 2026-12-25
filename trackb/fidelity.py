@@ -13,6 +13,18 @@ structured verdict a human (or an agent) can act on:
     L2 sets:   class-set diff (THE core fidelity question)
     L3 pools:  string-pool diff (injected shell hooks show up here)
     L4 tables: field/method semantic tables (class.name[.shorty])
+    L5 members: per-class declared member sets (classes that gained/lost
+                methods — extraction and pollution both land here)
+    L6 bodies: per-method code_item fingerprints (2026-12-25 tosks audit:
+               what finally convicted the "faithful repack" claim). Fingerprint
+               = header (registers/ins/outs/tries/insns_size) + raw insns
+               bytes; debug_info_off EXCLUDED (shell repacks strip/reorder
+               debug info — not semantic); try/handler tables EXCLUDED
+               (documented boundary). identical = strong evidence of the
+               same body; mismatch = WEAK evidence (regalloc/reordering
+               shells recompile without semantic change — follow up with a
+               disassembly diff before convicting); dump-side stub with a
+               ref-side body = the method-level extraction signature.
 
   VERDICT: one of
     IDENTICAL-CLASSSET  — the dump IS the app (what a clean dumper gives you)
@@ -70,15 +82,35 @@ def _class_members(dx, methods, fields):
             nsf, p = uleb128(dx.d, p); nif, p = uleb128(dx.d, p)
             ndm, p = uleb128(dx.d, p); nvm, p = uleb128(dx.d, p)
             try:
+                # idx-diff chains restart at 0 per sub-list (static/instance
+                # fields, direct/virtual methods each carry their own prev) —
+                # 2026-12-25 real-039 verification: the shared-chain walk
+                # overflows method_ids on R8 classes (x0: mid 23197 >= 12794);
+                # baksmali (authoritative parser) accepts the same bytes.
+                # Verified clean on 2124 real classes with class_data.
                 fid = 0
-                for _ in range(nsf + nif):
+                for _ in range(nsf):
+                    delta, p = uleb128(dx.d, p); _acc, p = uleb128(dx.d, p)
+                    fid += delta
+                    if fid >= dx.field_ids_size:
+                        raise IndexError('field')
+                    mem.add(('F',) + fields[fid])
+                fid = 0
+                for _ in range(nif):
                     delta, p = uleb128(dx.d, p); _acc, p = uleb128(dx.d, p)
                     fid += delta
                     if fid >= dx.field_ids_size:
                         raise IndexError('field')
                     mem.add(('F',) + fields[fid])
                 mid = 0
-                for _ in range(ndm + nvm):
+                for _ in range(ndm):
+                    delta, p = uleb128(dx.d, p); _acc, p = uleb128(dx.d, p); _code, p = uleb128(dx.d, p)
+                    mid += delta
+                    if mid >= dx.method_ids_size:
+                        raise IndexError('method')
+                    mem.add(('M',) + methods[mid])
+                mid = 0
+                for _ in range(nvm):
                     delta, p = uleb128(dx.d, p); _acc, p = uleb128(dx.d, p); _code, p = uleb128(dx.d, p)
                     mid += delta
                     if mid >= dx.method_ids_size:
@@ -87,6 +119,84 @@ def _class_members(dx, methods, fields):
             except (IndexError, struct.error):
                 walkable = False
         out[dx.type_name(ci, strs)] = mem
+    return out, walkable
+
+
+def _body_map(dx, methods):
+    """(cls, name, shorty) -> sha256 hex | None (stub: native/abstract/no code).
+
+    Fingerprint = code_item header (registers/ins/outs/tries/insns_size) +
+    raw insns bytes. debug_info_off excluded (shell repacks strip/reorder
+    debug info — not semantic); try/handler tables excluded (documented
+    boundary). 039-family layouts may be unwalkable — walkability travels
+    with the map, same contract as _class_members.
+
+    Known mismatch source (2026-12-25 tosks field evidence): POOL REINDEXING.
+    Repackers re-serialize with their own pool order, so the same invoke/
+    const instruction bytes carry different string/method/field indexes —
+    byte fingerprints mismatch while the symbol layer is identical (baksmali
+    resolves indexes to names, its diff shows zero). identical here is STRONG
+    (same bytes); mismatch is WEAK by design — confirm with a disassembly
+    (symbol-level) diff before convicting.
+    """
+    out = {}
+    walkable = True
+    strs = dx.strings()
+    for i in range(dx.class_defs_size):
+        off = dx.class_defs_off + i * 32
+        ci, _a, _s, _if, _src, _ann, cdo, _sv = struct.unpack_from('<IIIIIIII', dx.d, off)
+        if not cdo:
+            continue
+        cls = dx.type_name(ci, strs)
+        p = cdo
+        nsf, p = uleb128(dx.d, p); nif, p = uleb128(dx.d, p)
+        ndm, p = uleb128(dx.d, p); nvm, p = uleb128(dx.d, p)
+        try:
+            # per-sub-list idx-diff chains (same fix as _class_members —
+            # see the 2026-12-25 real-039 verification note there)
+            fid = 0
+            for _ in range(nsf):
+                delta, p = uleb128(dx.d, p); _acc, p = uleb128(dx.d, p)
+                fid += delta
+                if fid >= dx.field_ids_size:
+                    raise IndexError('field')
+            fid = 0
+            for _ in range(nif):
+                delta, p = uleb128(dx.d, p); _acc, p = uleb128(dx.d, p)
+                fid += delta
+                if fid >= dx.field_ids_size:
+                    raise IndexError('field')
+
+            mid = 0
+            for _ in range(ndm):
+                delta, p = uleb128(dx.d, p); _acc, p = uleb128(dx.d, p); code, p = uleb128(dx.d, p)
+                mid += delta
+                if mid >= dx.method_ids_size:
+                    raise IndexError('method')
+                if code == 0:
+                    out[(cls,) + methods[mid]] = None
+                    continue
+                reg, ins, outs, tries = struct.unpack_from('<HHHH', dx.d, code)
+                _dbg, insns_size = struct.unpack_from('<II', dx.d, code + 8)
+                insns = bytes(dx.d[code + 16: code + 16 + 2 * insns_size])
+                out[(cls,) + methods[mid]] = hashlib.sha256(
+                    struct.pack('<HHHHI', reg, ins, outs, tries, insns_size) + insns).hexdigest()
+            mid = 0
+            for _ in range(nvm):
+                delta, p = uleb128(dx.d, p); _acc, p = uleb128(dx.d, p); code, p = uleb128(dx.d, p)
+                mid += delta
+                if mid >= dx.method_ids_size:
+                    raise IndexError('method')
+                if code == 0:
+                    out[(cls,) + methods[mid]] = None
+                    continue
+                reg, ins, outs, tries = struct.unpack_from('<HHHH', dx.d, code)
+                _dbg, insns_size = struct.unpack_from('<II', dx.d, code + 8)
+                insns = bytes(dx.d[code + 16: code + 16 + 2 * insns_size])
+                out[(cls,) + methods[mid]] = hashlib.sha256(
+                    struct.pack('<HHHHI', reg, ins, outs, tries, insns_size) + insns).hexdigest()
+        except (IndexError, struct.error):
+            walkable = False
     return out, walkable
 
 
@@ -157,6 +267,32 @@ def report(dump_path, ref_path):
     except Exception as e:
         rep['members'] = {'error': str(e), 'reliable': False}
 
+    # L6 bodies (method-code fingerprints; the extraction signature lives here:
+    # dump-side stub + ref-side body = the method was extracted)
+    try:
+        dbodies, dwalk = _body_map(dump, dm)
+        rbodies, rwalk = _body_map(ref, rm)
+        bodies = {'identical': 0, 'mismatch': 0, 'stub_vs_body': 0,
+                  'dump_only_body': 0, 'both_stub': 0, 'mismatch_sample': [],
+                  'reliable': dwalk and rwalk}
+        for k in set(dbodies) & set(rbodies):
+            d, r = dbodies[k], rbodies[k]
+            if d is None and r is None:
+                bodies['both_stub'] += 1
+            elif d is None:
+                bodies['stub_vs_body'] += 1
+            elif r is None:
+                bodies['dump_only_body'] += 1
+            elif d == r:
+                bodies['identical'] += 1
+            else:
+                bodies['mismatch'] += 1
+                if len(bodies['mismatch_sample']) < 8:
+                    bodies['mismatch_sample'].append(list(k))
+        rep['bodies'] = bodies
+    except Exception as e:
+        rep['bodies'] = {'error': str(e), 'reliable': False}
+
     # verdict
     if dc == rc:
         verdict = 'IDENTICAL-CLASSSET'
@@ -212,6 +348,18 @@ def main():
         if mm.get('diff_classes') and args.verbose and mm.get('reliable'):
             for n in mm['diff_classes']:
                 print('    ! %s' % n)
+    bb = rep.get('bodies', {})
+    if 'error' not in bb:
+        rel = 'RELIABLE' if bb.get('reliable') else 'UNRELIABLE (039-family class_data: body walk incomplete)'
+        print('L6 bodies : identical=%d mismatch=%d (WEAK — verify with disasm) '
+              'stub_vs_body=%d dump_only_body=%d both_stub=%d — %s'
+              % (bb['identical'], bb['mismatch'], bb['stub_vs_body'],
+                 bb['dump_only_body'], bb['both_stub'], rel))
+        if bb.get('mismatch_sample') and args.verbose:
+            for x in bb['mismatch_sample']:
+                print('    ~ %s' % (x,))
+        if bb.get('stub_vs_body'):
+            print('NOTE: dump-side stubs with ref-side bodies = method-level extraction signature')
     # loud warnings
     if c['ref_only']:
         print('WARNING: classes present in the REFERENCE but missing from the dump (app code lost):')
