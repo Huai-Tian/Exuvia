@@ -691,11 +691,12 @@ def main():
                     help='enumerate null-guard points on fake object tokens '
                     '(CBZ/CBNZ on a token: the JNI producer result is '
                     'environment-state-dependent on device) and write one '
-                    'extra trace per guard with that producer forced null; '
-                    'requires --out. Single-flip v1: guards discovered only '
-                    'on a flipped arm are not recursively enumerated')
+                    'extra trace per flip-set with those producers forced '
+                    'null; guards discovered on a flipped arm are recursively '
+                    'forked (BFS, flip-set dedup); requires --out')
     ap.add_argument('--arms-max', type=int, default=16,
-                    help='max flipped-arm traces per function (default 16)')
+                    help='total flipped-arm traces per function (default 16) — '
+                    'the BFS budget across all depths')
     args = ap.parse_args()
     seed_keys = set()
     for dex_path in args.seed_dex:
@@ -725,20 +726,45 @@ def main():
         else:
             print(text)
         if args.arms:
-            with open(os.path.join(args.out, f'{label or f}.guards.json'), 'w') as fh:
-                json.dump([{'i': i, 'pc': hex(g['pc']), 'token': hex(g['token']),
-                            'kind': g['kind'], 'desc': g['desc']}
-                           for i, g in enumerate(guards)], fh, indent=1)
-            for i, g in enumerate(guards[:args.arms_max]):
+            # v2 recursive worklist (1.10.6 roadmap item closed): a flipped arm
+            # can reveal guards unreachable on the parent path (guard N+1 sits
+            # on guard N's null arm) — single-flip v1 silently amputated them.
+            # BFS over flip-sets; budget = total flipped traces (--arms-max);
+            # dedup by flip-set identity (token allocation is deterministic
+            # per flip-set, so identical sets yield identical traces).
+            runs = []
+            from collections import deque
+            queue = deque(([g], {g['token']}) for g in guards)
+            seen = set()
+            while queue and len(runs) < args.arms_max:
+                chain, nset = queue.popleft()
+                key = frozenset(nset)
+                if key in seen:
+                    continue
+                seen.add(key)
+                run_guards = []
                 t2 = trace_function(args.so, int(f, 16), label, args.this,
                                     run_init=args.init, seeds=seeds or None,
-                                    null_tokens={g['token']})
-                with open(os.path.join(args.out, f'trace_{label or f}.null{i}.txt'), 'w') as fh:
+                                    arms=True, null_tokens=set(nset),
+                                    guards_out=run_guards)
+                fname = f'trace_{label or f}.null{len(runs)}.txt'
+                with open(os.path.join(args.out, fname), 'w') as fh:
                     fh.write(t2 + '\n')
-                print(f'{label or f}.null{i}: null @ {g["desc"]} '
-                      f'({t2.count(chr(10))} lines)')
-            if len(guards) > args.arms_max:
-                print(f'{label or f}: {len(guards) - args.arms_max} guard(s) not forked (--arms-max)')
+                runs.append({'chain': [g2['desc'] for g2 in chain],
+                             'file': fname, 'new_guards': len(run_guards)})
+                print(f'{label or f}.null{len(runs) - 1}: null @ '
+                      f'{" + ".join(g2["desc"] for g2 in chain)} '
+                      f'({t2.count(chr(10))} lines, +{len(run_guards)} nested guard(s))')
+                for g2 in run_guards:
+                    if g2['token'] not in nset:
+                        queue.append((chain + [g2], nset | {g2['token']}))
+            with open(os.path.join(args.out, f'{label or f}.guards.json'), 'w') as fh:
+                json.dump({'base': [{'i': i, 'pc': hex(g['pc']), 'token': hex(g['token']),
+                                     'kind': g['kind'], 'desc': g['desc']}
+                                    for i, g in enumerate(guards)],
+                           'runs': runs}, fh, indent=1)
+            if queue and len(runs) >= args.arms_max:
+                print(f'{label or f}: {len(queue)} flip-set(s) not explored (--arms-max budget reached)')
 
 
 if __name__ == '__main__':

@@ -1407,6 +1407,75 @@ def test_fart_plan():
           'receiver/args correct')
 
 
+def test_jnitrace_arms():
+    """--arms v2 recursion anchor: a guard sitting on ANOTHER guard's null arm
+    is invisible to the base trace and to single-flip v1 — the worklist must
+    fork it as a depth-2 flip-set. Synthetic shape: GetObjectField (slot 95,
+    object-field read -> forkable 'field:' token) guarded by CBZ; the null arm
+    performs a second guarded read."""
+    try:
+        import unicorn  # noqa: F401
+    except ImportError:
+        print('SKIP jnitrace arms (unicorn not installed — unavailable semantics)')
+        return
+    with tempfile.TemporaryDirectory() as td:
+        so = os.path.join(td, 'guards.so')
+        eh = bytearray(64)
+        eh[0:4] = b'\x7fELF'
+        eh[4] = 2
+        eh[5] = 1
+        eh[6] = 1
+        eh[16:18] = struct.pack('<H', 3)
+        eh[18:20] = struct.pack('<H', 183)
+        struct.pack_into('<Q', eh, 0x20, 64)
+        struct.pack_into('<H', eh, 0x36, 64)
+        struct.pack_into('<H', eh, 0x38, 56)
+        struct.pack_into('<H', eh, 0x3A, 1)
+        ph = bytearray(56)
+        struct.pack_into('<I', ph, 0, 1)
+        struct.pack_into('<Q', ph, 8, 0x1000)
+        struct.pack_into('<Q', ph, 16, 0x1000)
+        struct.pack_into('<Q', ph, 32, 0x100)
+        struct.pack_into('<Q', ph, 40, 0x100)
+        code = b''.join(struct.pack('<I', w) for w in (
+            0xAA0003F4,  # mov  x20, x0          (save env)
+            0xF9400008,  # ldr  x8, [x0]         (functions table)
+            0xD2800002,  # movz x2, #0
+            0xF9417D09,  # ldr  x9, [x8, #760]   (GetObjectField, slot 95)
+            0xD63F0120,  # blr  x9               -> token1 in x0
+            0xB4000040,  # cbz  x0, +2           guard1 -> null arm
+            0x14000007,  # b    +7               (done)
+            0xAA1403E0,  # null1: mov x0, x20    (restore env)
+            0xD2800001,  #        movz x1, #0
+            0xD2800002,  #        movz x2, #0
+            0xF9417D09,  #        ldr x9, [x8, #760]
+            0xD63F0120,  #        blr x9         -> token2
+            0xB4000020,  #        cbz x0, +1     guard2 (base path never reaches)
+            0xD65F03C0,  # done:  ret
+        ))
+        img = bytes(eh) + bytes(ph)
+        img += b'\0' * (0x1000 - len(img))
+        img += code + b'\0' * (0x100 - len(code))
+        open(so, 'wb').write(img)
+        out = os.path.join(td, 'tr')
+        r = subprocess.run(
+            [sys.executable, os.path.join(HERE, 'jnitrace.py'), so,
+             '--fn', '0x1000', '--arms', '--out', out],
+            capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, f'jnitrace exit {r.returncode}: {r.stderr}'
+        g = json.load(open(os.path.join(out, '0x1000.guards.json')))
+        assert len(g['base']) == 1, f'base path sees only guard1: {g["base"]}'
+        assert len(g['runs']) == 2, f'BFS must fork depth-1 {{t1}} and depth-2 {{t1,t2}}: {g["runs"]}'
+        assert len(g['runs'][1]['chain']) == 2, 'second run forks the NESTED guard'
+        assert g['runs'][1]['new_guards'] == 0, 'depth-2 arm discovers nothing new'
+        assert os.path.exists(os.path.join(out, 'trace_0x1000.null1.txt'))
+        deep = open(os.path.join(out, 'trace_0x1000.null1.txt')).read()
+        assert deep.count('GetObjectField') == 2, f'both producers on the deep arm: {deep}'
+        base = open(os.path.join(out, 'trace_0x1000.txt')).read()
+        assert base.count('GetObjectField') == 1, 'base path takes the non-null arm'
+        print('jnitrace arms OK: nested guard recursively forked (depth-2 flip-set)')
+
+
 def _nrv_pack_events(events):
     """Pack decoder-read-order events [('bit',b)|('byte',x)] into an NRV
     stream: a 32-bit LE word materializes when its first bit is produced
@@ -1506,6 +1575,7 @@ if __name__ == '__main__':
     test_rc4mat()
     test_covdebt()
     test_fart_plan()
+    test_jnitrace_arms()
     test_upxunpack()
     test_stubsafe_ctor_stub()
     print('trackb selftest: ALL GREEN')

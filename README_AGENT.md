@@ -302,7 +302,7 @@ release = 两个平台二进制 + SKILL.md + checksums。**纯文件，无目录
 | 工具 | 职责 |
 |---|---|
 | so_emulator.py | so 黑盒执行器（unicorn：ELF64 映射 + RELATIVE/GOT 重定位 + bionic libc 语义层 + JNI 假世界（RegisterNatives 捕获/SDK 喂值）+ --fs/--poke/--load 跨文件桥 + --sig-file/--utf8-file 喂值通道 + **emutls 契约仿真**（TLS 字符串离线物化）） |
-| jnitrace.py | JNI 语义追踪器（fake JNIEnv + token world：`--init` 运行时预热 / `--seed-dex` clinit 静态域播种 / `--arms`/`--arms-max` 空值守卫双臂枚举）——dex2c 族方法体恢复的前半 |
+| jnitrace.py | JNI 语义追踪器（fake JNIEnv + token world：`--init` 运行时预热 / `--seed-dex` clinit 静态域播种 / `--arms`/`--arms-max` 空值守卫递归枚举——翻转集 BFS，守卫套守卫深度覆盖）——dex2c 族方法体恢复的前半 |
 | trace2smali.py | trace → smali 编译器（`--sigs`/`--sigs-dex` 签名来源；ART 校验三规则内建：hex jvalue=字面量、check-cast 对齐 receiver、4-bit 寄存器低刮擦带+invoke-interface）——dex2c 族的后半 |
 | dexcontainer.py | 尾部容器 dex 重建（profile 驱动：[stub dex][加密头][dex 体][子容器]；per-dex sha1+adler 自校验 oracle，不可能假阳性） |
 | disasm.py | 反汇编流生产器（PT_DYNAMIC 运行时视角符号解析，L2 evidence 标准附件，capstone 用户侧） |
@@ -564,7 +564,7 @@ OS 沙箱按平台分文件实现（单一接口 `run_sandboxed(code, args)`）�
 - **已落地（v0.1 内追加）**：洋葱二次分析（`analyze --dex`）、轨道 C 桌面化第一级（`hunt` L2 参数空间搜索器，含变体 RC4 参数）
 - **已落地（修复战役 + 产品化，2026-10）**：修复工具链（trackb/ 内嵌十一件：repair_all/dexdoctor/dexclean/deweave/repair/axmltool/sign2 + 空壳填体四件 hollowfill/jnitrace/trace2smali/so_emulator）+ 五重验收门 + `exuvia repair` 子命令（SKILL §7，--dump 多来源 / StubSafe 契约兜底）——**12 轮真机反馈闭环，v12 双产物真机成功**
 - **已落地（第二战 dex2c，2026-10）**：dex2c 翻译族全链桌面工具链——dexcontainer（尾容器重建）/ jnitrace（--init/--seed-dex/--arms）/ so_emulator emutls TLS 物化 / trace2smali（--sigs-dex，ART 校验三规则）/ verify_all V4 多 dex 并集；闭环 APK 真机确认；SKILL §8 族 2 入册
-- **其后**：轨道 B 工程化（qiling 适配 JNI 环境）、轨道 C 桌面化第二级（L3 桌面 mini-loader：Unicorn 模拟 linker + JNIEnv 桩）、L2/L3 主交付物化、多 Android 版本适配、evasion、指纹 diff 工具化、更多壳样本回归（修复管线的零样本泛化）、dex2c 多路径枚举增强（--arms 递归化）、容器解密（低优先级增强）
+- **其后**：轨道 B 工程化（qiling 适配 JNI 环境）、轨道 C 桌面化第二级（L3 桌面 mini-loader：Unicorn 模拟 linker + JNIEnv 桩）、L2/L3 主交付物化、多 Android 版本适配、evasion、指纹 diff 工具化、更多壳样本回归（修复管线的零样本泛化）、容器解密（低优先级增强）
 - **永久不做**：MCP（社区 contrib）、经验传递机制（哲学级取消）、指纹库自动增长（显式配置 only）、`--baseline` 产品接口、真机/模拟器进验收链（桌面化拍板，2026-10——真机只做最终确认）
 
 ---
@@ -594,7 +594,7 @@ OS 沙箱按平台分文件实现（单一接口 `run_sandboxed(code, args)`）�
 | 五重验收门 | trackb/verify_all.py：V1 zip / V2 病理 P0–P11 / V3 dexlib2 严格反编译 / V4 内容残留·多 dex 并集 / V5 apksigtool 验签——ALL GREEN 才 ship |
 | dex2c 翻译族 | 四代壳亚型：方法体被翻译为 JNI C++（常加 OLLVM 平坦化），原 Dalvik 不在包内；恢复 = JNI 语义 trace → smali 合成（第二战毕业，SKILL §8 族 2） |
 | jnitrace / trace2smali | dex2c 恢复前后半：fake-Emulator JNI 调用序列追踪器（--init/--seed-dex/--arms）/ trace→smali 编译器（--sigs/--sigs-dex） |
-| --seed-dex / --arms | jnitrace 自动化：`--seed-dex` 从任意 dump 扫描 clinit sput-object 目标并预置非空（设备真相，可推导）；`--arms`/`--arms-max` 枚举 token 空值守卫（CBZ/CBNZ——设备上环境相关的 JNI 结果）并对每个守卫产出一条强制翻臂 trace（单翻 v1，不递归） |
+| --seed-dex / --arms | jnitrace 自动化：`--seed-dex` 从任意 dump 扫描 clinit sput-object 目标并预置非空（设备真相，可推导）；`--arms`/`--arms-max` 枚举 token 空值守卫（CBZ/CBNZ——设备上环境相关的 JNI 结果）并按翻转集 BFS 递归 fork（v2：翻转臂上的新守卫继续翻，预算 = 翻转 trace 总数，去重 + 耗尽响亮报告） |
 | emutls 契约仿真 | so_emulator 对 `__emutls_get_address`/`__cxa_thread_atexit` 的契约级模拟：TLS 编码字符串离线物化，不再依赖设备 |
 | dexcontainer | 尾容器 dex 重建器（profile 驱动；per-dex sha1+adler oracle，不可能假阳性） |
 | fidelity | dump 与参照的保真报告（L0–L5；内部校准度量） |
