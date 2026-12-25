@@ -38,7 +38,7 @@ Exuvia 是一个**面向 AI Agent 的 Android 通用脱壳 / 修复流水线**�
 - 动态采集线 P1（2026-12-24）：exec 真机双轮收口——驱动返回值语义漂移根治 + 扫描调参实证 + 载荷三重身份闭合，见 §0.5.4。
 - 动态采集线 P3（2026-12-24）：E2EE 4.2.1 通信轮真机收口——WiFi 反拨全链 + 守护生命周期动词 + vdex 字节漂移定性，见 §0.5.5。
 - 主动触发线教义（2026-12-24 维护者裁决）：SKILL 1.14.0 入册——战场边界只攻新一代壳、B 内核写触发为主战场（内核侧主动触发为先行者空白）、A 地基不扩兵、C 克隆出册远期备选、D Zygote 永久否决；第一战场 = 抽取族修复战役样本。
-- 抽取重建族战役（2026-12-25）：设备竞态受挫 → 桌面判型收口 + **Phase 2 写配方全链桌面闭环**——工单 v5 协议（recipe 动作序列）+ phys_write 接线 + 引擎 recipe 执行器 + fence 族知识第三条；模拟环境全链自走通（recipe_exec）；B2 型判型定型（LSPlant 惰性回填层），见 §0.5.6。
+- 抽取重建族战役（2026-12-25）：设备竞态受挫 → 桌面判型收口 + **Phase 2 写配方全链桌面闭环** + **B 层基础轮真机收口**（验① Write40V1 钉死 + 无壳 active 工单全链 PASS 1.87s + 收割 dex 逐字节一致；adb 全程无人操作手机）——工单 v5 协议（recipe 动作序列）+ phys_write 接线 + 引擎 recipe 执行器 + fence 族知识第三条；模拟环境全链自走通（recipe_exec）；B2 型判型定型（LSPlant 惰性回填层），见 §0.5.6。
 
 ## 0.5 战役档案（终态事实底座——接手 Agent 从这里继续）
 
@@ -181,7 +181,13 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
 - **工单 v5 协议批 f88c479**（SKILL 1.15.0 同 commit）：`extraction.recipe` 动作序列进协议（active 必填/passive 恒 null；每动作六字段全必填零默认——name/locate[module+offset+指针链，不收裸 VA]/write.hex/expect 写前核对谓词/interval_ms/window_s）；mode 语义重写 active=B 层内核写触发（FART 进程内调用语义废除）；seed_plan 删除；B3 = 外循环欠账零协议表达；羽化闸门 v5 语义门（passive 带 recipe 拒/active 缺 recipe 拒/未要求 phys_write 拒）。
 - **phys_write 接线批 7902b9c**：Channel trait 增 write（写后回读对账 = 引擎行为常量）；profile write op 升 OpWrite+Write40V1（与读同构假设，真机轮钉死）；引擎 recipe 执行器（locate 指针链解引用→expect 重试→写→回读对账→recipe_write 事件）；recipe_exec 三用例（全链正例 + 闸门双负例）WSL 全绿——**模拟环境全链自走通**。
 - **fence 族知识批 4b8f0fe**（SKILL 1.15.1 同 commit）：§8 第三条族知识"抽取重建族·B2 写配方推导"入册——形态级方法论（形态双证/B2 判型语义/桌面推导三步/recipe 字段映射/自校验覆盖区生成侧拒绝），诚实标注真机验证未发生。
-- **剩余欠账（如实）**：tosks 实例的写配方本体（具体 locate/expect/write 值）未生成——流解密段已实证（密钥静态 ASCII 双钥 + 原位反馈解密）；配方目标位在 LSPlant 惰性回填层（ArtMethod entry_point 写位），桌面实证路径 = 完整陪跑消费链（轨道 C 第二级推进，进行中）；首战实机校准 = 设备窗口重开时 active 工单真机验证（同时核 Write40V1 布局假设与毒标记复位假说）——**三验作业序已备**：`exuvia-device-rounds/B层触发线设备窗口操作手册.md`（①probe 写金丝雀钉 Write40V1 → ②重装+真实点按+race 工单（毒标记复位+B2 真机观察）→ ③active 工单试刃；probe drv 已扩 `drv_self_write` 自体金丝雀写回读步骤）。
+- **B 层基础轮真机收口（2026-12-25 下午，adb 全程无人操作手机）**：
+  - **验① Write40V1 钉死**：`probe drv` 新步骤 `drv_self_write` 真机 PASS——写 8B 新值→驱动读回比对→驱动写还原→再读回比对，`bytes_match=1`+`restored=1`（返回值 ret=0 如实记录不作判据）；读金丝雀双 flags 依旧全对。
+  - **无壳基础判断（wo-b-basic-001，active 模式）全链 PASS，1.87s**：目标 = 无壳原包（base.apk 与工单锚逐位一致）→ am start 拉起（无壳无启动检测，am 路径畅通）→ **recipe 双动作真机执行**：libc.so EI_PAD（基址+8 规范填充位）写标记 `EXUVIA01`→回读对账→写零还原→再对账（maps 交叉验证：libc 首图 0x745c28d000 + 写址 0x745c28d008 精确命中；app 全程健康存活 = 零伤害实证）→ 收割直扫（vdex rw-p 图 0x72f2e25040，1853556B dex039）→ 判稳 2 轮 → 身份识别（android.view/java.lang 前缀 + 9450 string_ids）→ tar.gz/manifest 齐套 errors=[]。
+  - **收割 dex 与原包 classes.dex 逐字节一致**（sha256 bc2ee3bf… 双同）——本样本本轮 vdex 副本零漂移（P1 期 packed 样本的字符串去重零化未再现，跨 dexopt 状态不稳定已知，§0.5.5）。
+  - **踩坑入档**：首轮 scan 误选 r--s（47 轮零命中）——wo-passive-002 evidence 里早有设备事实"base.apk maps are r--s and **carry no dex**"，选参前未查旧账；教训：工单 scan 参数必先对照同设备已记录 evidence，不凭直觉。
+  - **裁决点（维护者）**：主动回路**机械链**（协议 v5→闸门→定位→expect→phys_write→回读→收割→manifest）已在真机走通（良性靶+良性配方）；SKILL §10 转正条件"passive+active 双回路真机验证"是否以机械链达标即可转正、还是要求真壳样本 active 命中，待裁决。剩余真机项 = 手册②（tosks 重装+真实点按，需人手）与③（tosks 配方实机）。
+  - 设备现场：原包已装（tosks 版已卸——手册②本就要求重装）；新二进制（含 drv_self_write，sha 9bf8c162…）在设备；产物档 `exuvia-device-rounds/basic-b/`（runtime-log/events/maps/tar.gz/manifest + 桌面对账脚本）；剩余作业手册 = `exuvia-device-rounds/B层触发线设备窗口操作手册.md`（验①与基础线已完成打勾）。
 
 ---
 
