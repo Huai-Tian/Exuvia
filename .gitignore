@@ -11,3 +11,7 @@ Thumbs.db
 # Python 字节码缓存（trackb 工具运行产物）
 __pycache__/
 *.pyc
+
+# dexlib 工具链重物（jars + 编译产物，用户侧供给——provision.sh 拉取，repo ships source only）
+/tools/dexlib/*.jar
+/tools/dexlib/*.class
