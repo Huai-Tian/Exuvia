@@ -38,7 +38,7 @@ Exuvia 是一个**面向 AI Agent 的 Android 通用脱壳 / 修复流水线**�
 - 动态采集线 P1（2026-12-24）：exec 真机双轮收口——驱动返回值语义漂移根治 + 扫描调参实证 + 载荷三重身份闭合，见 §0.5.4。
 - 动态采集线 P3（2026-12-24）：E2EE 4.2.1 通信轮真机收口——WiFi 反拨全链 + 守护生命周期动词 + vdex 字节漂移定性，见 §0.5.5。
 - 主动触发线教义（2026-12-24 维护者裁决）：SKILL 1.14.0 入册——战场边界只攻新一代壳、B 内核写触发为主战场（内核侧主动触发为先行者空白）、A 地基不扩兵、C 克隆出册远期备选、D Zygote 永久否决；第一战场 = 抽取族修复战役样本。
-- 抽取重建族战役（2026-12-25）：设备竞态受挫 → 桌面判型收口——so_emulator 生命周期全通 + 解密器全坐标 + B2 型判型定型（LSPlant 惰性回填层），so_emulator 三修 + uid 兜底同批入册，见 §0.5.6。
+- 抽取重建族战役（2026-12-25）：设备竞态受挫 → 桌面判型收口 + **Phase 2 写配方全链桌面闭环**——工单 v5 协议（recipe 动作序列）+ phys_write 接线 + 引擎 recipe 执行器 + fence 族知识第三条；模拟环境全链自走通（recipe_exec）；B2 型判型定型（LSPlant 惰性回填层），见 §0.5.6。
 
 ## 0.5 战役档案（终态事实底座——接手 Agent 从这里继续）
 
@@ -175,6 +175,13 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
 **诚实边界**：native_attach（attachBaseContext 阶段）已全通；**紧凑流消费链未走通**（AssetHooker Java 侧拦截 → 0x961b0 解密 → DexBuilder 合成 → OpenMemory）——该链需要更深 Java 假世界（StubApp 后续 Java 方法经 JNI 反调 native），属下一战役段桌面工程；解密器坐标与判型不依赖该链成立（静态测绘 + 自述日志双证）。
 
 **引擎修正同批入册**：so_emulator 三修 7cd3360（R_ABS64 数据重定位 S+A——libc++ 静态链接壳 vtable 拼接零处理根治，1826 条实证；logcat 桥——壳自述成仿真证据；--dump-mem 盘符切分）+ memio uid 兜底 441f81d（probe_pid 三用例入 tests/，WSL Alpine cargo test 全套件绿，selftest ALL GREEN）。
+
+**Phase 2 写配方全链（2026-12-25 桌面闭环，B 层触发线从教义到可执行）**：
+
+- **工单 v5 协议批 f88c479**（SKILL 1.15.0 同 commit）：`extraction.recipe` 动作序列进协议（active 必填/passive 恒 null；每动作六字段全必填零默认——name/locate[module+offset+指针链，不收裸 VA]/write.hex/expect 写前核对谓词/interval_ms/window_s）；mode 语义重写 active=B 层内核写触发（FART 进程内调用语义废除）；seed_plan 删除；B3 = 外循环欠账零协议表达；羽化闸门 v5 语义门（passive 带 recipe 拒/active 缺 recipe 拒/未要求 phys_write 拒）。
+- **phys_write 接线批 7902b9c**：Channel trait 增 write（写后回读对账 = 引擎行为常量）；profile write op 升 OpWrite+Write40V1（与读同构假设，真机轮钉死）；引擎 recipe 执行器（locate 指针链解引用→expect 重试→写→回读对账→recipe_write 事件）；recipe_exec 三用例（全链正例 + 闸门双负例）WSL 全绿——**模拟环境全链自走通**。
+- **fence 族知识批 4b8f0fe**（SKILL 1.15.1 同 commit）：§8 第三条族知识"抽取重建族·B2 写配方推导"入册——形态级方法论（形态双证/B2 判型语义/桌面推导三步/recipe 字段映射/自校验覆盖区生成侧拒绝），诚实标注真机验证未发生。
+- **剩余欠账（如实）**：tosks 实例的写配方本体（具体 locate/expect/write 值）未生成——它依赖紧凑流消费链走通（AssetHooker Java 侧拦截→0x961b0 解密→DexBuilder 合成）拿到回填决策位的实证坐标，属下一战役段桌面工程；首战实机校准 = 设备窗口重开时 active 工单真机验证（同时核 Write40V1 布局假设与毒标记复位假说）。
 
 ---
 
