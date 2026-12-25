@@ -86,7 +86,9 @@ pub fn run_artifact(artifact_path: &str, entry: &str, input: &[u8]) -> Result<Ve
     {
         use std::os::unix::process::CommandExt;
         // 资源熔断（尽力设置，失败不阻断）：CPU 10s 硬熔断、地址空间 512MB、fd 64
-        unsafe fn lim(res: u32, val: libc::rlim_t) {
+        // （res 类型 = libc::c_int：musl 与 glibc 的 setrlimit/RLIMIT_* 均为 c_int，
+        //   写 u32 在 musl 主机构建上 E0308——2026-12-25 WSL Alpine 构建实证）
+        unsafe fn lim(res: libc::c_int, val: libc::rlim_t) {
             let rl = libc::rlimit { rlim_cur: val, rlim_max: val };
             unsafe { libc::setrlimit(res, &rl) };
         }
