@@ -303,9 +303,10 @@ Output JSON carries: `doctor_fixes`, `deweave_restored`, `restore_count` (bodies
 # only (a need x3, including section names); family knowledge only after
 # maintainer-validated research, vendor names forbidden (technical-family
 # naming); knowledge/value additions = minor, methodology/format = major
-# (human confirmation). current state: two family entries on record —
+# (human confirmation). current state: three family entries on record —
 # Battle 1 (maintainer-confirmed 2026-10-20), Battle 2 (device-confirmed
-# 2026-10-21/22).
+# 2026-10-21/22), Battle 4 desktop classification (write-recipe derivation
+# methodology; device validation pending — honest annotation in the entry).
 
 # 族知识 1：整块加密-压缩载体族（第一战实测毕业，维护者确认入档；
 # 2026-10 桌面化修订：维护者拍板摒弃真机/模拟器，剧本改写为桌面三步）。
@@ -336,6 +337,23 @@ guidance = [
     "desktop recipe, in order: (1) rebuild every dex from the tail container — binary-side: `exuvia hunt --carrier classes.dex --aes-cbc <key> --aes-iv <iv>` (trailer-anchored, header-block length and sub-containers self-decided, dex#1 + sub-dex hits); Python-side dual: trackb/dexcontainer.py (profile-driven, per-dex sha1+adler oracle — cannot false-positive); the two are byte-identical dual implementations of aes128cbc-tail-v1, and the booking debt is mechanical (file_size vs data-section-end gap ≥0x70 on a parse-healthy classes*.dex); (2) signatures come from the hollow stubs themselves — trace2smali --sigs-dex imports native-method descriptors (translated methods keep their original protos; the JNINativeMethod-like name/sig/fn table in the .so stays the fallback locator); (3) jnitrace.py per function — fake JNIEnv, token world, numeric Call results return 0 to select the cold-start path, field reads keep unique sentinels for dataflow linking; automation: --init runs DT_INIT_ARRAY + JNI_OnLoad first, --seed-dex pre-seeds clinit-initialized static object fields non-null from any dump (the device truth for such fields), --arms/--arms-max enumerates null-guard forks one flipped trace per guard, TLS-built strings materialize offline via emutls contract emulation; (4) trace2smali.py compiles traces to smali (ART-verifier rules: hex jvalues are literals, check-cast on receiver-type mismatch, low scratch band vs 4-bit register forms, invoke-interface for interface owners); (5) splice over hollow stubs, assemble, repack, v2-sign; acceptance = verify_all.py V1-V5 (V4 audits the multi-dex union — components may live in classes2..N)",
     "honest boundaries: straight-line bodies modulo --arms dual-arm enumeration (single-flip v1 — guards found only on a flipped arm are not recursively enumerated; --arms exports each alternative arm as an extra trace); runtime strings needing live device state surface as const-string \"\" placeholders flagged in the report (TLS-encoded ones materialize offline); the cold-path convention fixes which branch a repaired fresh launch takes",
     "cross-validation when a baseline exists (internal calibration only): synthesized sequences matched the baseline nearly 1:1 including exact constants",
+]
+
+# 族知识 3：抽取重建族·B2 写配方推导（Battle-4 桌面判型收口 2026-12-25；
+# 采集侧族知识——修复侧同形态走族 2/既有修复线，本条目只管 B 层写配方怎么来）。
+# 形态：方法级惰性抽取 + 运行时重建（hook 引擎 + 内置 dex 合成器 +
+# InMemoryDexFile 落地 + MakeDexFileTrusted）；密文 = 紧凑重排流静态恒在包内
+# （壳 dex 未申报区），密钥运行时构造（.bss 指针表），每轮启动确定性解密。
+# 诚实标注：判型与坐标全桌面机械证据；写配方真机验证未发生——首战实机校准
+# 待设备窗口（维护者确认后去掉本行标注）。
+[families.extract-rebuild-b2]
+description = "method-level lazy extraction with runtime dex re-synthesis (hook engine + in-so dex builder + InMemoryDexFile landing); ciphertext statically resident in the shell dex undeclared tail, keys runtime-built in .bss, deterministic per-launch decrypt — B2 re-encrypt shape; write-recipe derivation methodology, desktop-classified, device validation pending"
+guidance = [
+    "shape proof is mechanical and dual: (1) shell so rodata carries the hook-engine + dex-synthesizer symbol families together (lsplant::v2::Hook / startop::dex::DexBuilder / dex::Writer / slicer::ir with art::DexFile::OpenMemory multi-signature and MakeDexFileTrusted) — runtime synthesis, not plaintext restoration; (2) shell classes.dex = 4-ish stub classes with an undeclared tail ≥0x70 (the fourth mechanical payload-debt source, family-2-shared shape); B2 verdict additionally needs the lazy-refill evidence — a decryptor keyed from .bss pointer tables (runtime-built, absent from the static file) with per-round determinism",
+    "desktop recipe-derivation, in order: (1) lifecycle walk — so_emulator --chain JNI_OnLoad→native_attach with --java + real --sig-file/--utf8-file (absolute per-sample parameters from the packed pair); the logcat bridge (r34) collects the shell's own narration as first-class evidence; (2) decryptor coordinates — xref the failure strings ('decrypt failed'-class) into their function, disassemble the key-loading prologue; the .bss global pointer tables the key loads from are the runtime-built decision data; watch-write with --dump-mem on those slots finds the init-time writers; (3) type the target: B1 single global flag (flip = full decrypt), B2 execution-state marker (flip = force every method down the already-executed path so lazy refill materializes unconditionally — the ArtMethod entry_point/handle-slot family is the canonical target class), B3 key derived per-call at the write site with no stable bit to flip (honest out-of-scope debt entry; no protocol expression, §10.1)",
+    "recipe fields from recon products: locate = module filename + offset + pointer chain (maps-suffix module match; .bss table → ArtMethod handle slot chains hop off the recon coordinates); expect = nonzero or hex-equal — it IS the timing + self-check-area avoidance executed mechanically (a pre-init slot reads all-zero and retries; a hash-covered region never matches); write.hex = the flip value (LE integers byte-reversed in memory order); interval_ms/window_s from the shell's init timing observed in the lifecycle walk; the write itself goes through the workorder v5 recipe channel (extraction.recipe.actions), collector executes locate→expect→write→read-back verify",
+    "self-check-area discipline (§9 doctrine as generation rule): shells hash code sections; config-integrity materials (af.bin/signed.bin-class assets) are the first research suspects for covered data — a candidate write slot inside any covered material is rejected at generation, not at device time; the recipe that cannot avoid coverage is a B3-shaped honest debt, not a赌运气 write",
+    "collector-side chain for this family = active-mode workorder: mode=active + recipe (gate-checked) + the usual scan (B2 harvest after the flip rides the passive direct-scan loop — stable_rounds tolerates per-round re-encryption since the plaintext re-materializes deterministically); Battle-4 calibration instance: desktop-classified B2 with lazy-refill layer, first device round pending (fence entry loses its pending annotation after maintainer device confirmation)"
 ]
 ```
 
@@ -649,7 +667,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.15.0
+SKILL_VERSION: 1.15.1
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -688,4 +706,5 @@ session_version: 1
 - 1.13.7: 载体换血（无协议变更）——E2EE 载体锚定 4.1.0→**4.2.1**（2026-12-24 维护者裁决"通信轮前升"，真机通信轮前完成以免烧旧载体打的设备轮）：vendored 副本按 4.1.0 期同配方换血（去 CLI/ffi、snow 分叉经仓根 patch——对账 fork 内容零差异未动）；4.2.0 新面 `Outbound`/`born_with` add-only，羽化与主机消费的 API 签名零变更，代码零改动；4.1.0↔4.2.1 文件互传互通（断代仅对 ≤4.0.0），§9 铁律 5 锚定文本同步。协议版本不动（workorder 4 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.13.7 同 commit。
 - 1.14.0: 理念增订（无协议变更）——§9 新增**主动触发线**小节，2026-12-24 维护者裁决落定：① 战场边界（采集线只攻新一代企业级壳，旧壳由既有工具生态服务、修复线 dump 来源不可知承接生态位）；② 注入否决令的根据成文为不变量（目标进程地址空间内零我方可过滤之物，间接手段以后果论）；③ 主战场 B = 内核写触发（phys_write 翻转壳自身决策数据位，B1/B2/B3 型谱与诚实边界，写配方走外包循环主工作流，避自校验区；先行者调研入档：FART 全量主动调用全部进程内实现、BPFDex(TIFS'25)/Purifire 止步内核被动观测与规避、内核侧主动触发无人占位）；④ 地基 A = 外部输入不扩兵；⑤ C 克隆替身出册为远期备选（重返过三次法则）；⑥ D Zygote 注入永久否决（后果违不变量）；⑦ Purifire 式内核侧结果伪造记为卫生目录待生长项。第一战场 = 抽取族修复战役样本（运行时回填型）。协议版本不动（workorder 4 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.14.0 同 commit。
 - 1.15.0: 协议变更——工单 v5（`workorder_version` 4→5，B 层写配方进协议，抽取重建族 Battle-4 桌面判型收口的工程落点）：① `extraction.mode` 语义重写——`"active"` 自 FART 式方法触发改为 **B 层内核写触发**（§9 主动触发线：翻转壳决策位后被动收割；进程内调用语义随注入否决已死，1.13.5 旧表述一并废除）；② 新增 `extraction.recipe`（active 必填 / passive 恒 null）：动作序列，每动作六字段全必填零默认——`name`（回报键）/`locate`（`module`+`offset`+可空指针链 `chain[{size,offset}]`，ASLR 自适应，**不收裸 VA**——生单方在桌面不知设备基址）/`write.hex`（字节串，长度即写宽，内存序）/`expect`（写前核对谓词 `"nonzero"` 或 hex 恒等串——时序与避自校验区的机器执行：防写进壳 init 前未填充区、自校验覆盖区值恒不符即挡）/`interval_ms`/`window_s`（重试节奏与封顶，族参数）；写后回读对账 = 采集器行为常量（不符大声失败），不占协议字段；③ `seed_plan` 删除——FART 方法级调用种子与 B 层写触发语义冲突（羽化不调方法只翻位），fart_plan 方法论留在修复线（1.10.6）不受影响；④ B3 现场派生型无位可翻 = 配方无法生成，诚实进外循环欠账清单，协议零特殊表达（判型先例：Battle-4 B2 型实证）；⑤ 写位避自校验区 = AGENT 配方生成纪律（§9 教义原文），协议不设禁区字段——配方外即被避开。serde 侧 WoExtraction 增 `recipe` 删 `seed_plan` + 五新类型（WoRecipe/WoAction/WoLocate/WoChainHop/WoWrite）；锚点三向同步（kinds 随新类型扩）。WORKORDER_VERSION 5，SKILL_VERSION 1.15.0 同 commit。
+- 1.15.1: 知识增补（无协议变更）——§8 fence 第三条族知识入册：**抽取重建族·B2 写配方推导**（Battle-4 桌面判型收口挣得，形态级方法论非坐标特解；诚实标注真机验证未发生，维护者确认后去标注）：形态双证（hook 引擎+内置 dex 合成器+InMemoryDexFile 符号族共现在 so rodata + 壳 dex 未申报尾区）；B2 型 = 执行态标志位翻位令惰性回填无条件物化（ArtMethod entry_point/句柄槽类为典型目标族）；配方推导桌面三步（so_emulator 生命周期走读收壳自述 → 失败串 xref 定位解密器与 .bss 决策表 → watch-write 找 init 写入者）；recipe 字段与侦察产物映射（locate=模块+偏移+指针链/expect=时序与避自校验的机器执行/write.hex=翻位值）；采集侧链 = active 工单（闸门核 recipe + B2 收割骑被动直扫环）；自校验覆盖材料（af.bin/signed.bin 类）为写位首选研究对象、覆盖区写位在生成侧拒绝。协议版本不动（workorder 5 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.15.1 同 commit。
 - Before adapting to a new environment, compare `exuvia --version` against these.
