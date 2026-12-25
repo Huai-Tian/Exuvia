@@ -1533,11 +1533,16 @@ def main():
         regs = {}
         fake_heap = [JNIF + 0x3000]
         # --sig-file: map real signature bytes (Battle-1 r10 — signing-chain key derivation)
-        SIGBASE = JNIF + 0x10000
+        # r35 (Battle-4 陪跑挣得): byte-array feeds may be WHOLE dex/apk blobs (MBs) —
+        # the old +0x10000 base let a big --sig-file mapping overrun the fake
+        # VM/JNIEnv world (Battle-1's 674B certs never tripped it) and die at
+        # UC_ERR_MAP. Byte-array and utf8 feeds move to a distant lane with
+        # 4MB spacing; small feeds are unaffected.
+        SIGBASE = JNIF + 0x1000000
         sig_regions = []
         for k, sf in enumerate(args.sig_file):
             b = open(sf, 'rb').read()
-            base = (SIGBASE + k * 0x10000) & ~(PAGE - 1)
+            base = (SIGBASE + k * 0x400000) & ~(PAGE - 1)
             uc.mem_map(base, ((len(b) + PAGE - 1) & ~(PAGE - 1)) + PAGE)
             uc.mem_write(base, b)
             sig_regions.append((base, len(b)))
@@ -1545,7 +1550,7 @@ def main():
         utf8_regions = []
         for k, uf in enumerate(args.utf8_file):
             b = open(uf, 'rb').read()
-            base = (JNIF + 0x20000 + k * 0x10000) & ~(PAGE - 1)
+            base = (JNIF + 0x1400000 + k * 0x400000) & ~(PAGE - 1)
             uc.mem_map(base, ((len(b) + PAGE - 1) & ~(PAGE - 1)) + PAGE)
             uc.mem_write(base, b)
             utf8_regions.append((base, len(b)))
