@@ -306,8 +306,8 @@ Output JSON carries: `doctor_fixes`, `deweave_restored`, `restore_count` (bodies
 # naming); knowledge/value additions = minor, methodology/format = major
 # (human confirmation). current state: three family entries on record —
 # Battle 1 (maintainer-confirmed 2026-10-20), Battle 2 (device-confirmed
-# 2026-10-21/22), Battle 4 desktop classification (write-recipe derivation
-# methodology; device validation pending — honest annotation in the entry).
+# 2026-10-21/22), Battle 4 (device-confirmed 2026-12-25: payload collected
+# from the live process, shape proof on device — pending annotation removed).
 
 # 族知识 1：整块加密-压缩载体族（第一战实测毕业，维护者确认入档；
 # 2026-10 桌面化修订：维护者拍板摒弃真机/模拟器，剧本改写为桌面三步）。
@@ -345,10 +345,11 @@ guidance = [
 # 形态：方法级惰性抽取 + 运行时重建（hook 引擎 + 内置 dex 合成器 +
 # InMemoryDexFile 落地 + MakeDexFileTrusted）；密文 = 紧凑重排流静态恒在包内
 # （壳 dex 未申报区），密钥运行时构造（.bss 指针表），每轮启动确定性解密。
-# 诚实标注：判型与坐标全桌面机械证据；写配方真机验证未发生——首战实机校准
-# 待设备窗口（维护者确认后去掉本行标注）。
+# 诚实标注：判型 2026-12-25 真机坐实（活进程双载荷采集，r--p 匿名图
+# InMemoryDexFile 形态设备实证）——待验标注移除；写配方参数仍待首个
+# 需要触发覆盖增量的真壳样本按外包循环生成（不阻塞契约转正）。
 [families.extract-rebuild-b2]
-description = "method-level lazy extraction with runtime dex re-synthesis (hook engine + in-so dex builder + InMemoryDexFile landing); ciphertext statically resident in the shell dex undeclared tail, keys runtime-built in .bss, deterministic per-launch decrypt — B2 re-encrypt shape; write-recipe derivation methodology, desktop-classified, device validation pending"
+description = "method-level lazy extraction with runtime dex re-synthesis (hook engine + in-so dex builder + InMemoryDexFile landing); ciphertext statically resident in the shell dex undeclared tail, keys runtime-built in .bss, deterministic per-launch decrypt — B2 re-encrypt shape; device-confirmed 2026-12-25 (live-process payload collection, byte-identical to the shell-provided December answer)"
 guidance = [
     "shape proof is mechanical and dual: (1) shell so rodata carries the hook-engine + dex-synthesizer symbol families together (lsplant::v2::Hook / startop::dex::DexBuilder / dex::Writer / slicer::ir with art::DexFile::OpenMemory multi-signature and MakeDexFileTrusted) — runtime synthesis, not plaintext restoration; (2) shell classes.dex = 4-ish stub classes with an undeclared tail ≥0x70 (the fourth mechanical payload-debt source, family-2-shared shape); B2 verdict additionally needs the lazy-refill evidence — a decryptor keyed from .bss pointer tables (runtime-built, absent from the static file) with per-round determinism",
     "desktop recipe-derivation, in order: (1) lifecycle walk — so_emulator --chain JNI_OnLoad→native_attach with --java + real --sig-file/--utf8-file (absolute per-sample parameters from the packed pair); the logcat bridge (r34) collects the shell's own narration as first-class evidence; (2) decryptor coordinates — xref the failure strings ('decrypt failed'-class) into their function, disassemble the key-loading prologue; the .bss global pointer tables the key loads from are the runtime-built decision data; watch-write with --dump-mem on those slots finds the init-time writers; (3) type the target: B1 single global flag (flip = full decrypt), B2 execution-state marker (flip = force every method down the already-executed path so lazy refill materializes unconditionally — the ArtMethod entry_point/handle-slot family is the canonical target class), B3 key derived per-call at the write site with no stable bit to flip (honest out-of-scope debt entry; no protocol expression, §10.1)",
@@ -389,9 +390,9 @@ guidance = [
 
 **真机验证最小化**（2026-11-06 维护者裁定）：真机测试只在必要时发起、尽可能留到最后、同一问题不重复上机——桌面静态分析、沙箱模拟、qemu 冒烟先行耗尽，每一次真机轮次都必须有新信息增量。
 
-## 10. Collector contracts — DRAFT v0（采集契约三件套 + 会话词汇表）
+## 10. Collector contracts — v1（采集契约三件套 + 会话词汇表；2026-12-25 维护者裁决转正）
 
-三件套 + 会话消息词汇表（10.4）共四个版本化协议物，是 exuvia 与羽化（采集器）之间的**唯一耦合面**（§9 铁律 3：同仓、独立二进制、独立版本号）。流向：exuvia 静态侦察产出**采集工单**（10.1）→ E2EE 加密会话下发（§9 铁律 5：无 adb；消息形态 = 10.4 词表）→ 采集器执行 → 同一会话回传 **manifest**（10.2）+ 工件（tar.gz 唯一归档形态）；**工件卫生目录**（10.3）是双方共享的 tell-surface 基准——工单按它声明策略与版本对齐，manifest 按它登记残余。机器字段只用技术族名（§8 围栏规则延伸到采集线：厂商名永不出现在本节任何字段）。驱动对接配置（driver profile）属**用户设备侧**：由采集器自定义版本化格式承载（通道形态不限——死 syscall / ioctl / proc 节点等；**任何读写内核驱动皆可对接**，ditPro KPM profile 内置为默认方案），不进工单——工单只声明能力要求（`stealth.driver.channels`），永不出现驱动标识。转正条件：首个采集器版本完成 passive + active 双回路真机验证。生成/解析接线随采集器 epic 落地；本节先立格式，fixture 即锚定。
+三件套 + 会话消息词汇表（10.4）共四个版本化协议物，是 exuvia 与羽化（采集器）之间的**唯一耦合面**（§9 铁律 3：同仓、独立二进制、独立版本号）。流向：exuvia 静态侦察产出**采集工单**（10.1）→ E2EE 加密会话下发（§9 铁律 5：无 adb；消息形态 = 10.4 词表）→ 采集器执行 → 同一会话回传 **manifest**（10.2）+ 工件（tar.gz 唯一归档形态）；**工件卫生目录**（10.3）是双方共享的 tell-surface 基准——工单按它声明策略与版本对齐，manifest 按它登记残余。机器字段只用技术族名（§8 围栏规则延伸到采集线：厂商名永不出现在本节任何字段）。驱动对接配置（driver profile）属**用户设备侧**：由采集器自定义版本化格式承载（通道形态不限——死 syscall / ioctl / proc 节点等；**任何读写内核驱动皆可对接**，ditPro KPM profile 内置为默认方案），不进工单——工单只声明能力要求（`stealth.driver.channels`），永不出现驱动标识。**转正记录（2026-12-25，维护者裁决）**：passive 双形态（exec 直采 / run+collect 会话）真机毕业（§0.5.4/0.5.5，ajm 样本）+ active 机械链真机走通（无壳 active 工单全链 PASS 1.87s，收割逐字节一致，§0.5.6）+ 真壳载荷采集成功（tosks 抽取重建族，race-002/003 双载荷含 MainActivity 物化体）——DRAFT v0 → **v1**；真壳 active 写配方试刃（配方参数待首个需要触发覆盖增量的真壳样本）不阻塞转正，按教义走外包循环按需生成。
 
 **外包循环五角色——静态/修复线（§3/§4）与采集线同构**：目标 = goal.json（两线同物，targets 指向欠账方法）；派单 = workpackage.json ↔ 采集工单 + 种子计划文件；回包 = proposal.json ↔ manifest + tar.gz；闸门 = 修复门四层（§5）↔ 采集验收门——同四层骨架：①语法 = 魔数 + 结构可解析；②范围+哈希 = 产物 sha256 对账 + deliverables 齐套；③语义 = 驱动通道回读对账（实际生效 vs 工单要求）+ env-gates 核验；④判决 = 覆盖增量进 agent 判定；台账 = debt.json ↔ covdebt 欠账报告（格式各自治）。两门拒绝一律 = 错误码 + detail + hint，大声拒绝。
 
@@ -668,7 +669,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.15.3
+SKILL_VERSION: 1.16.0
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -710,4 +711,5 @@ session_version: 1
 - 1.15.1: 知识增补（无协议变更）——§8 fence 第三条族知识入册：**抽取重建族·B2 写配方推导**（Battle-4 桌面判型收口挣得，形态级方法论非坐标特解；诚实标注真机验证未发生，维护者确认后去标注）：形态双证（hook 引擎+内置 dex 合成器+InMemoryDexFile 符号族共现在 so rodata + 壳 dex 未申报尾区）；B2 型 = 执行态标志位翻位令惰性回填无条件物化（ArtMethod entry_point/句柄槽类为典型目标族）；配方推导桌面三步（so_emulator 生命周期走读收壳自述 → 失败串 xref 定位解密器与 .bss 决策表 → watch-write 找 init 写入者）；recipe 字段与侦察产物映射（locate=模块+偏移+指针链/expect=时序与避自校验的机器执行/write.hex=翻位值）；采集侧链 = active 工单（闸门核 recipe + B2 收割骑被动直扫环）；自校验覆盖材料（af.bin/signed.bin 类）为写位首选研究对象、覆盖区写位在生成侧拒绝。协议版本不动（workorder 5 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.15.1 同 commit。
 - 1.15.2: 工具增强（无协议变更）——jnitrace `--arms` 递归化（1.10.6 路线图项收口）：v1 单翻对"守卫套守卫"形态静默截肢（guard N+1 位于 guard N 空臂上时，基线 trace 与单翻 trace 都看不见它）；v2 = 翻转集上的 BFS——翻转臂上发现的新守卫继续 fork，预算 = 翻转 trace 总数（`--arms-max` 语义从"每守卫上限"改为"总预算"），翻转集去重（token 分配按翻转集确定性 → 同集同 trace）；guards.json 升 {'base', 'runs'} 双段（runs 携带 chain 链与 new_guards 计数），预算耗尽响亮报告不静默；§8 族 2 guidance 与 honest boundaries 同步。selftest 新增合成双守卫链锚点（基线只见 guard1 / BFS 必产深度 2 翻转集 / 深臂双产者实证）；修复锚点自害一例：合成 LDR 编码漏 Rn 字段读越表零区（教训：手工指令字一律过反汇编核对）。协议版本不动（workorder 5 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.15.2 同 commit。
 - 1.15.3: 工具增强（无协议变更）——so_emulator `--record FILE` **现场录像**入册（维护者 2026-12-25 裁决"要做"，命名"现场录像"维护者钦定；流水线自身的证据形态，非求助包）：一次仿真运行 = 一份完整现场（argv 复现 + 全部事件/壳自述 logcat 桥捕获/崩溃寄存器快照/产物索引），**成功与崩溃两路都录**（崩溃现场是证据的核心价值段）；产物 = 标准 JSON 证据切片——落 debt 证据目录、evidence manifest 登记 sha256、工作包流水线自动携带给下游分析智能（§6 下游指引同步：先读 argv 复现现场 → svc_events 壳自述 → 崩溃 regs）；落盘失败响亮退出（证据不静默丢）。selftest 双锚点（成功录像 argv+result / 崩溃录像 E_EMU+regs）。同批落档：维护者概念裁决三则——①现场录像"要做"（本条）；②知识落点原则确认（坐标入档案/工单、方法入 fence——授人以渔不授鱼，即既有实践）；③§10 契约转正判据 = 等真壳 active 采集成功（机械链真机走通不足够，Agent 建议 + 维护者采纳）。协议版本不动（workorder 5 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.15.3 同 commit。
+- 1.16.0: 里程碑（无格式变更）——**§10 采集契约 DRAFT v0 → v1 转正**（维护者 2026-12-25 裁决；格式版本不动 workorder 5 / manifest 2 / hygiene 3 / session 1，转正 = 状态跃迁非格式变更）：转正依据三证——passive 双形态真机毕业（exec 直采 + E2EE 会话，ajm 样本，§0.5.4/0.5.5）+ active 机械链真机走通（无壳 active 工单全链 PASS 1.87s，EI_PAD 良性靶往返 + 收割与原包逐字节一致）+ 真壳载荷采集成功（tosks 抽取重建族：在线检查线程破案 + race-002/003 双载荷——2355188B 重建大 dex 与 12 月壳自交答案逐位一致 + MainActivity 物化小 dex 2336B）；真壳 active 写配方试刃不阻塞转正（配方参数按外包循环按需生成，§10 转正记录原文）。同批：§8 fence 族知识 3（extract-rebuild-b2）**待验标注移除**——B2 判型真机坐实（活进程载荷采集 + 形态设备实证），growth rules 注记同步三战役全 device-confirmed。SKILL_VERSION 1.16.0 同 commit。
 - Before adapting to a new environment, compare `exuvia --version` against these.
