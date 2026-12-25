@@ -121,5 +121,27 @@ pub fn find_pid_by_pkg(pkg: &str) -> Vec<i32> {
             }
         }
     }
+    // uid 兜底(2026-12-25 tosks 战实证):严格壳在 init 中途改 argv0(进程改名),
+    // cmdline 匹配在改名后扑空——按 /data/data/<pkg> 属主 uid 扫 /proc/*/status,
+    // 改名无效;仅 app uid 区段(>10000),data 目录不可读时如实不兜底。
+    if out.is_empty() {
+        use std::os::unix::fs::MetadataExt;
+        if let Ok(md) = std::fs::metadata(format!("/data/data/{pkg}")) {
+            let uid = md.uid();
+            if uid > 10000 {
+                if let Ok(rd) = std::fs::read_dir("/proc") {
+                    for e in rd.flatten() {
+                        let Ok(pid) = e.file_name().to_string_lossy().to_string().parse::<i32>() else { continue };
+                        let Ok(st) = std::fs::read_to_string(format!("/proc/{pid}/status")) else { continue };
+                        if let Some(line) = st.lines().find(|l| l.starts_with("Uid:")) {
+                            if line.split_whitespace().nth(1) == Some(uid.to_string().as_str()) {
+                                out.push(pid);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     out
 }
