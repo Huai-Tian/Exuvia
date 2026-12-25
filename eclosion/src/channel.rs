@@ -9,6 +9,9 @@ use std::io::{Read, Seek, SeekFrom};
 pub trait Channel: Send + Sync {
     /// 读目标进程 [addr, addr+len);成功以字节为准(ABI 注:返回值不作数,由调用方校验内容)
     fn read(&self, pid: u32, addr: u64, len: usize) -> Result<Vec<u8>, String>;
+    /// 写目标进程 [addr, addr+data.len())(工单 v5 B 层写配方执行;写后回读对账在引擎——
+    /// 返回值语义与读同漂移,本层只挡 syscall 级负值,字节终审恒在调用方)
+    fn write(&self, pid: u32, addr: u64, data: &[u8]) -> Result<(), String>;
     /// 目标进程 maps 视图(真机:/proc/<pid>/maps;模拟:profile 给的 maps 文本)
     fn maps(&self, pid: u32) -> Result<Vec<MapEnt>, String>;
     /// 通道自检(握手):对自体金丝雀做一次真实读并逐字节比对
@@ -26,6 +29,7 @@ pub fn build_channel(p: &DriverProfile) -> Result<Box<dyn Channel>, String> {
             magic: *magic_arg0,
             cmd_pos: *cmd_pos,
             read: p.ops.read.as_ref().map(|o| (o.cmd, o.layout)),
+            write: p.ops.write.as_ref().map(|o| (o.cmd, o.layout)),
             mod_base: p.ops.mod_base.as_ref().map(|o| (o.cmd, o.layout)),
             name: p.name.clone(),
             version: p.version.clone(),
@@ -69,6 +73,7 @@ struct SyscallChannel {
     magic: u64,
     cmd_pos: u8,
     read: Option<(u32, Layout)>,
+    write: Option<(u32, Layout)>,
     #[allow(dead_code)] // 模块基址能力在册(profile ops),采集路径暂不消费
     mod_base: Option<(u32, Layout)>,
     name: String,
@@ -111,6 +116,23 @@ impl Channel for SyscallChannel {
         }
     }
 
+    fn write(&self, pid: u32, addr: u64, data: &[u8]) -> Result<(), String> {
+        let (cmd, layout) = self.write.ok_or("profile 无 write op")?;
+        match layout {
+            Layout::Write40V1 => {
+                // 与 Read40V1 同构:buf 指向写数据(本侧缓冲),size = data.len()
+                #[repr(C)]
+                struct Req { pid: u32, _p0: u32, addr: u64, buf: u64, size: u64, flags: u32, _p1: u32 }
+                let req = Req { pid, _p0: 0, addr, buf: data.as_ptr() as u64, size: data.len() as u64, flags: 0, _p1: 0 };
+                let r = self.raw(&req as *const Req as u64, cmd);
+                // 返回值语义与读同漂移(1.4.2 版间 1↔0),只挡 syscall 级负值;
+                // 字节终审在引擎回读对账(execute 的 write_verify)
+                if r < 0 { Err(format!("驱动写失败 ret={r}")) } else { Ok(()) }
+            }
+            _ => Err(format!("write 布局 {layout:?} 未实现")),
+        }
+    }
+
     fn maps(&self, pid: u32) -> Result<Vec<MapEnt>, String> {
         Ok(crate::probe::memio::read_maps(pid as i32))
     }
@@ -147,6 +169,17 @@ impl Channel for FileChannel {
         let mut buf = vec![0u8; len];
         f.read_exact(&mut buf).map_err(|e| format!("模拟读失败: {e}"))?;
         Ok(buf)
+    }
+
+    fn write(&self, _pid: u32, addr: u64, data: &[u8]) -> Result<(), String> {
+        use std::io::Write;
+        let base = self.maps.iter().map(|m| m.start).min().ok_or("模拟通道 maps 为空")?;
+        let in_any = self.maps.iter().any(|m| m.start <= addr && addr + data.len() as u64 <= m.end);
+        if !in_any { return Err(format!("模拟写越界: 0x{addr:x}+{}", data.len())); }
+        let mut f = std::fs::OpenOptions::new().read(true).write(true).open(&self.image_path).map_err(|e| e.to_string())?;
+        f.seek(SeekFrom::Start(addr - base)).map_err(|e| e.to_string())?;
+        f.write_all(data).map_err(|e| format!("模拟写失败: {e}"))?;
+        Ok(())
     }
 
     fn maps(&self, _pid: u32) -> Result<Vec<MapEnt>, String> { Ok(self.maps.clone()) }

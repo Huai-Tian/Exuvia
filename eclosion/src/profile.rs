@@ -40,6 +40,11 @@ pub enum Layout {
     /// 24B: {pid:u32, pad, name_ptr:u64, base_out:u64}(ditpro 模块基址)
     #[serde(rename = "modbase24_v1")]
     ModBase24V1,
+    /// 40B 写(与读同构): {pid:u32, pad, addr:u64, buf:u64, size:u64, flags:u32, pad}
+    /// ——cmd 0x200 在册(2026-11 静态逆向),请求结构为"与读同构"假设,
+    /// 真机轮以自体金丝雀写+回读对账钉死(profile 是数据,用户可改)
+    #[serde(rename = "write40_v1")]
+    Write40V1,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -47,7 +52,7 @@ pub enum Layout {
 pub struct Ops {
     pub read: Option<OpRead>,
     pub read_list: Option<OpBare>,
-    pub write: Option<OpBare>,
+    pub write: Option<OpWrite>,
     pub hide_proc: Option<OpBare>,
     pub pid_of: Option<OpBare>,
     pub mod_base: Option<OpModBase>,
@@ -63,6 +68,13 @@ pub struct OpRead {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpModBase {
+    pub cmd: u32,
+    pub layout: Layout,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpWrite {
     pub cmd: u32,
     pub layout: Layout,
 }
@@ -94,7 +106,8 @@ impl DriverProfile {
             ops: Ops {
                 read: Some(OpRead { cmd: 0x400, layout: Layout::Read40V1 }),
                 read_list: Some(OpBare { cmd: 0x401 }),
-                write: Some(OpBare { cmd: 0x200 }),
+                // 写布局 = 与读同构假设(Write40V1);真机轮自体金丝雀写对账钉死
+                write: Some(OpWrite { cmd: 0x200, layout: Layout::Write40V1 }),
                 hide_proc: Some(OpBare { cmd: 0x40 }),
                 pid_of: Some(OpBare { cmd: 0x50 }),
                 mod_base: Some(OpModBase { cmd: 0x100, layout: Layout::ModBase24V1 }),

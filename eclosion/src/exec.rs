@@ -116,7 +116,7 @@ pub fn run(cfg: &ExecConfig) -> Result<serde_json::Value, String> {
     let value: serde_json::Value =
         serde_json::from_str(&text).map_err(|e| format!("bad-workorder: 工单非 JSON: {e}"))?;
     let wo: WorkOrder = serde_json::from_value(value.clone())
-        .map_err(|e| format!("bad-workorder: 对照 §10.1 v4: {e}"))?;
+        .map_err(|e| format!("bad-workorder: 对照 §10.1 v5: {e}"))?;
     crate::daemon::wo_gate_check(&wo, &ch.channels())
         .map_err(|(code, detail, hint)| format!("{code}: {detail} (hint: {hint})"))?;
     // 工单锚 = 解析 Value 的 to_vec(与守护侧算法逐位对齐,manifest 回显)

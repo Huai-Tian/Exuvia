@@ -76,6 +76,53 @@ pub fn execute(
     };
     log_ev("target_pid", json!({"pid": pid}));
 
+    // ②½ B 层写配方执行(工单 v5;mode=active 时 recipe 必在——闸门已核)
+    //    动作链:定位(模块基址+偏移+指针链)→ expect 写前核对重试 → 写 → 回读对账
+    //    (回读 = 行为常量,不符大声失败;时序与避自校验区由 expect 谓词机器执行)
+    if let Some(recipe) = &wo.extraction.recipe {
+        for act in &recipe.actions {
+            if ctx.cancel.load(Ordering::Relaxed) {
+                return Err(("cancelled".into(), "工单被撤销".into()));
+            }
+            let target = locate_target(ch, pid, act)
+                .map_err(|e| ("recipe-locate".into(), format!("{}: {e}", act.name)))?;
+            let data = hex_decode(&act.write.hex)
+                .ok_or_else(|| ("recipe-hex".into(), format!("{}: write.hex 非法", act.name)))?;
+            if data.is_empty() {
+                return Err(("recipe-hex".into(), format!("{}: write.hex 空", act.name)));
+            }
+            // expect 重试窗:写前核对谓词(时序——壳 init 未完成时槽位未填充)
+            let deadline = Instant::now() + std::time::Duration::from_secs(act.window_s);
+            loop {
+                if ctx.cancel.load(Ordering::Relaxed) {
+                    return Err(("cancelled".into(), "工单被撤销".into()));
+                }
+                if Instant::now() > deadline {
+                    return Err(("recipe-expect-timeout".into(), format!("{}: expect 达窗耗尽 window_s={}", act.name, act.window_s)));
+                }
+                match check_expect(ch, pid, target, &act.expect) {
+                    Ok(true) => break,
+                    Ok(false) => {
+                        log_ev("recipe_expect_retry", json!({"name": act.name}));
+                        std::thread::sleep(std::time::Duration::from_millis(act.interval_ms));
+                    }
+                    Err(e) => return Err(("recipe-expect-read".into(), format!("{}: {e}", act.name))),
+                }
+            }
+            ch.write(pid, target, &data)
+                .map_err(|e| ("recipe-write".into(), format!("{} 0x{target:x}: {e}", act.name)))?;
+            // 回读对账(行为常量——写没写上必须大声说)
+            let back = ch.read(pid, target, data.len())
+                .map_err(|e| ("recipe-verify-read".into(), format!("{} 0x{target:x}: {e}", act.name)))?;
+            if back != data {
+                return Err(("recipe-verify-mismatch".into(),
+                           format!("{} 0x{target:x}: 写入{}字节回读不符", act.name, data.len())));
+            }
+            log_ev("recipe_write", json!({"name": act.name, "addr": format!("0x{target:x}"),
+                "width": data.len(), "module": act.locate.module}));
+        }
+    }
+
     // ③ 连续判稳的载荷直扫
     let poll = &wo.extraction.scan.poll;
     let deadline = t0 + std::time::Duration::from_secs(poll.window_s);
@@ -199,6 +246,49 @@ pub fn execute(
     };
     ev("engine_done", json!({"elapsed_ms": t0.elapsed().as_millis() as u64, "payloads": payloads.len()}));
     Ok((manifest, archive))
+}
+
+/// 写位定位:模块基址(maps 后缀匹配)+ 偏移 + 可空指针链。
+/// 指针链语义:读 [cur+offset] 处 size 字节得下一 cur;链尾地址 = 写目标。
+fn locate_target(ch: &dyn Channel, pid: u32, act: &WoAction) -> Result<u64, String> {
+    let maps = ch.maps(pid)?;
+    let ent = maps.iter()
+        .find(|m| m.path.ends_with(&act.locate.module))
+        .ok_or_else(|| format!("模块 {} 未在目标 maps 命中", act.locate.module))?;
+    let off = u64::from_str_radix(act.locate.offset.trim_start_matches("0x"), 16)
+        .map_err(|_| format!("offset '{}' 非法", act.locate.offset))?;
+    let mut cur = ent.start + off;
+    for hop in &act.locate.chain {
+        let hoff = u64::from_str_radix(hop.offset.trim_start_matches("0x"), 16)
+            .map_err(|_| format!("chain offset '{}' 非法", hop.offset))?;
+        let next = match hop.size {
+            4 => {
+                let b = ch.read(pid, cur + hoff, 4)?;
+                u32::from_le_bytes(b.try_into().unwrap()) as u64
+            }
+            8 => {
+                let b = ch.read(pid, cur + hoff, 8)?;
+                u64::from_le_bytes(b.try_into().unwrap())
+            }
+            s => return Err(format!("chain size {s} 非法(4|8)")),
+        };
+        if next == 0 { return Err(format!("指针链解引用得 0 @ 0x{:x}", cur + hoff)); }
+        cur = next;
+    }
+    Ok(cur)
+}
+
+/// expect 谓词:写前核对。Ok(false) = 未满足(按节奏重试);Err = 读通道失败。
+fn check_expect(ch: &dyn Channel, pid: u32, addr: u64, expect: &str) -> Result<bool, String> {
+    if expect == "nonzero" {
+        let got = ch.read(pid, addr, 8)?;
+        // 非全零(写位已被壳填充的时序信号)
+        return Ok(got.iter().any(|&b| b != 0));
+    }
+    let want = hex_decode(expect).ok_or("expect hex 非法")?;
+    if want.is_empty() { return Err("expect hex 空".into()); }
+    let got = ch.read(pid, addr, want.len())?;
+    Ok(got == want)
 }
 
 /// 已安装应用定位(apk_root 参数化,模拟可换;真机两种 /data/app 布局):
