@@ -14,6 +14,7 @@ use std::time::Instant;
 const CHUNK: usize = 1 << 20;               // 1MB 块 + 8B 重叠(防魔数跨界)
 const MAX_SCAN_BYTES: u64 = 1 << 30;        // 单轮扫描总量封顶 1GB
 const SKIP_MAP_BYTES: u64 = 512 << 20;      // 巨型堆跳过(dex 不住里面)
+const EMPTY_MAPS_DIE_ROUNDS: u32 = 3;       // 死进程哨兵阈值(活进程 maps 恒非空;见扫环)
 
 /// 引擎上下文(设备事实与执行控制)
 pub struct Ctx {
@@ -129,6 +130,7 @@ pub fn execute(
     let mut stable: Vec<(u64, u64, String, String)> = Vec::new();
     let mut stable_count = 0u64;
     let mut round = 0u64;
+    let mut empty_maps_rounds = 0u32; // 连续空 maps 轮数(死进程哨兵)
     loop {
         if ctx.cancel.load(Ordering::Relaxed) {
             return Err(("cancelled".into(), "工单被撤销".into()));
@@ -138,6 +140,19 @@ pub fn execute(
         }
         round += 1;
         let maps = ch.maps(pid).map_err(|e| ("maps".into(), e))?;
+        // 死进程哨兵:活进程 vma 表恒非空;僵尸/已退出进程 read_maps 只回空表不报错。
+        // (2026-12 race-002 教训:目标早死,扫环对空表空转 900 轮直到 window 耗尽,
+        //  结果被误读为"扫不完"——死 = 如实说,不许空转。)
+        if maps.is_empty() {
+            empty_maps_rounds += 1;
+            log_ev("maps_empty", json!({"round": round, "consecutive": empty_maps_rounds}));
+            if empty_maps_rounds >= EMPTY_MAPS_DIE_ROUNDS {
+                return Err(("target-died".into(),
+                    format!("pid {pid} 连续 {empty_maps_rounds} 轮 maps 为空——目标已死(僵尸/已退出),停扫")));
+            }
+        } else {
+            empty_maps_rounds = 0;
+        }
         // runtime-log = 证据流水:直扫事件必须进工件(2026-12-24 真机轮暴露——
         // 初版 dex_region/scan_round 走裸 ev,runtime-log 只有 3 条定位事件)
         let hits = scan_payloads(ch, pid, &maps, &wo.extraction.scan, &mut log_ev);

@@ -419,7 +419,7 @@ guidance = [
 | `extraction.scan` | **AGENT 按族给出的载荷直扫配置**——载荷直扫 = 通用定位主通路（2026-11-06 设备实证，§9）；采集器零内置扫描策略（zero-sample 从"无壳特征"延伸到"无扫描策略"，2026-10-24 维护者裁定） |
 | `extraction.scan.regions` | maps 过滤：`perms`（权限过滤串——按族覆盖载荷实际落地权限，设备实证 dex 载荷可落 `"r--p"` 匿名图）/ `anonymous_only` / `min_size` / `max_size` / `exclude` 路径名排除表 |
 | `extraction.scan.magic[]` | `{ name, hex }` 魔数表——族参数入口；hex 为无前缀字节串（dex 魔数含版本字节，白名单区间 035–041），name 供 manifest/runtime-log 回报 |
-| `extraction.scan.poll` | `interval_ms` 轮询节奏 / `stable_rounds` 同一命中连续 N 轮 sha256 一致判稳（防解密进行中的半成品快照）/ `window_s` 总窗口封顶 |
+| `extraction.scan.poll` | `interval_ms` 轮询节奏 / `stable_rounds` 同一命中连续 N 轮 sha256 一致判稳（防解密进行中的半成品快照）/ `window_s` 总窗口封顶；死进程哨兵 = 采集器行为常量（同回读对账纪律，不占协议字段）：连续 3 轮空 maps（活进程 maps 恒非空；僵尸/已退出进程 read_maps 只回空表不报错——race-002 教训）如实报 `target-died` 错误码退出，拒绝空转；单轮瞬时空表容忍，runtime-log 逐轮记 `maps_empty` 事件 |
 | `extraction.scan.carve` | `verify_header`（魔数 + file_size 自洽 + map_off 非零）/ `max_size` 单体上限 |
 | `env_gates[]` | 环境检查投喂表：`gate` 检查点标识 / `expected` 真机期望值 / `evidence` 侦察依据引用；采集器 preflight 记录用，不做强制 |
 | `stealth.tier` | `"L0"`/`"L1"`/`"L2"` 最低档；可超档执行，禁止静默降档 |
@@ -669,7 +669,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.16.0
+SKILL_VERSION: 1.16.1
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -712,4 +712,5 @@ session_version: 1
 - 1.15.2: 工具增强（无协议变更）——jnitrace `--arms` 递归化（1.10.6 路线图项收口）：v1 单翻对"守卫套守卫"形态静默截肢（guard N+1 位于 guard N 空臂上时，基线 trace 与单翻 trace 都看不见它）；v2 = 翻转集上的 BFS——翻转臂上发现的新守卫继续 fork，预算 = 翻转 trace 总数（`--arms-max` 语义从"每守卫上限"改为"总预算"），翻转集去重（token 分配按翻转集确定性 → 同集同 trace）；guards.json 升 {'base', 'runs'} 双段（runs 携带 chain 链与 new_guards 计数），预算耗尽响亮报告不静默；§8 族 2 guidance 与 honest boundaries 同步。selftest 新增合成双守卫链锚点（基线只见 guard1 / BFS 必产深度 2 翻转集 / 深臂双产者实证）；修复锚点自害一例：合成 LDR 编码漏 Rn 字段读越表零区（教训：手工指令字一律过反汇编核对）。协议版本不动（workorder 5 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.15.2 同 commit。
 - 1.15.3: 工具增强（无协议变更）——so_emulator `--record FILE` **现场录像**入册（维护者 2026-12-25 裁决"要做"，命名"现场录像"维护者钦定；流水线自身的证据形态，非求助包）：一次仿真运行 = 一份完整现场（argv 复现 + 全部事件/壳自述 logcat 桥捕获/崩溃寄存器快照/产物索引），**成功与崩溃两路都录**（崩溃现场是证据的核心价值段）；产物 = 标准 JSON 证据切片——落 debt 证据目录、evidence manifest 登记 sha256、工作包流水线自动携带给下游分析智能（§6 下游指引同步：先读 argv 复现现场 → svc_events 壳自述 → 崩溃 regs）；落盘失败响亮退出（证据不静默丢）。selftest 双锚点（成功录像 argv+result / 崩溃录像 E_EMU+regs）。同批落档：维护者概念裁决三则——①现场录像"要做"（本条）；②知识落点原则确认（坐标入档案/工单、方法入 fence——授人以渔不授鱼，即既有实践）；③§10 契约转正判据 = 等真壳 active 采集成功（机械链真机走通不足够，Agent 建议 + 维护者采纳）。协议版本不动（workorder 5 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.15.3 同 commit。
 - 1.16.0: 里程碑（无格式变更）——**§10 采集契约 DRAFT v0 → v1 转正**（维护者 2026-12-25 裁决；格式版本不动 workorder 5 / manifest 2 / hygiene 3 / session 1，转正 = 状态跃迁非格式变更）：转正依据三证——passive 双形态真机毕业（exec 直采 + E2EE 会话，ajm 样本，§0.5.4/0.5.5）+ active 机械链真机走通（无壳 active 工单全链 PASS 1.87s，EI_PAD 良性靶往返 + 收割与原包逐字节一致）+ 真壳载荷采集成功（tosks 抽取重建族：在线检查线程破案 + race-002/003 双载荷——2355188B 重建大 dex 与 12 月壳自交答案逐位一致 + MainActivity 物化小 dex 2336B）；真壳 active 写配方试刃不阻塞转正（配方参数按外包循环按需生成，§10 转正记录原文）。同批：§8 fence 族知识 3（extract-rebuild-b2）**待验标注移除**——B2 判型真机坐实（活进程载荷采集 + 形态设备实证），growth rules 注记同步三战役全 device-confirmed。SKILL_VERSION 1.16.0 同 commit。
+- 1.16.1: 引擎增订（无协议变更）——**死进程哨兵**：扫环连续 3 轮空 maps = 如实报 `target-died` 错误码退出，拒绝空转（race-002 教训落档：目标早死成僵尸，read_maps 对死 pid 只回空表不报错，扫环对空表空转 900 轮直到 window 耗尽，结果被误读为"扫不完"——死 = 如实说）；活进程 vma 表恒非空，单轮瞬时空表（驱动抖动）容忍不误杀；runtime-log 逐轮记 `maps_empty` 事件（consecutive 计数即死哨进度）。采集器行为常量，不占协议字段（同回读对账纪律）；eclosion 引擎扫环 + target_died 回归两用例（恒空秒退不空转 / 瞬时空表容忍跑满 window）。协议版本不动（workorder 5 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.16.1 同 commit。
 - Before adapting to a new environment, compare `exuvia --version` against these.
