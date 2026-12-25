@@ -172,7 +172,7 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
 
 **B 层判型结论（P4 教义 B1/B2/B3 分类，本族定型）**：**B2 重加密型为主 + LSPlant 惰性回填层**——密文静态恒在（未申报区），密钥运行时构造（.bss 指针表），每轮启动解密确定性 → 采集窗内多轮 sha256 一致性预期成立（stable_rounds 设计适配）；回填决策点 = ArtMethod.entry_point 写位（壳 RegisterNative/LSPlant hook 现场与内核写同构）。**无 B1 全局开关位**（不存在"已解密"标志可翻）；B3 现场派生不成立（密钥非运行时随机派生）。写配方目标候选：翻壳 .bss ART 句柄槽中 ArtMethod 指针 + entry_point → 令全量方法走"已调用"回填路径——Phase 2 工程输入。
 
-**诚实边界**：native_attach（attachBaseContext 阶段）已全通；**紧凑流消费链第一段桌面走通（2026-12-25 后续轮）**——消费器 `0x8d9f0(JNIEnv*, x1, jbyteArray)` 定位（GetByteArrayElements/GetArrayLength 双 vtable 槽实证）：数组布局 = `[桩 dex][未申报区: 0x210 加密头 | 明文流 | 0x14 尾][4B BE32=桩长]`；解密 0x210 头（双 ASCII 钥原位解密，outlen 512）→ 输出 = 解密头 + 明文流原样 memcpy → **记录流现形**：`[len][分片]` 序列 = 原 dex 重排材料（"android.app.Application" 目标类名 + 35B dex 头片段 + map 段 + 索引段 + 数据段……）——解密器 0x961b0 经 so_emulator --load/--arg 黑盒直调全跑通（真实密文→明文落盘实证）。**未走通段**：记录流→DexBuilder 合成→OpenMemory 的 Java 侧链（StubApp 后续方法经 JNI 反调 native，需更深 Java 假世界）与 LSPlant 首调回填路径（配方目标位的直接实证）；按斧头裁决砍树深度止于此——格式全解码属对已伐倒之树做 CAT，不立项。
+**诚实边界**：native_attach（attachBaseContext 阶段）已全通；**紧凑流消费链第一段桌面走通（2026-12-25 后续轮）**——消费器 `0x8d9f0(JNIEnv*, x1, jbyteArray)` 定位（GetByteArrayElements/GetArrayLength 双 vtable 槽实证）：数组布局 = `[桩 dex][未申报区: 0x210 加密头 | 明文流 | 0x14 尾][4B BE32=桩长]`；解密 0x210 头（双 ASCII 钥原位解密，outlen 512）→ 输出 = 解密头 + 明文流原样 memcpy → **记录流现形**：`[len][分片]` 序列 = 原 dex 重排材料（"android.app.Application" 目标类名 + 35B dex 头片段 + map 段 + 索引段 + 数据段……）——解密器 0x961b0 经 so_emulator --load/--arg 黑盒直调全跑通（真实密文→明文落盘实证）。**未走通段（下一工单）**：记录流→DexBuilder 合成→OpenMemory→LSPlant hook 注册的完整陪跑——此为**轨道 C 桌面化第二级的实质推进**（仿真假世界深化的通用工具能力，tosks = 校准木料；维护者斧头/砍树分界勘定 2026-12-25：深挖校准样本 = 造斧工序，非砍树——此前"砍树深度止于此"系 Agent 误判已修正）；配方目标位（ArtMethod entry_point 写位）的桌面实证从陪跑全链中取。
 
 **引擎修正同批入册**：so_emulator 三修 7cd3360（R_ABS64 数据重定位 S+A——libc++ 静态链接壳 vtable 拼接零处理根治，1826 条实证；logcat 桥——壳自述成仿真证据；--dump-mem 盘符切分）+ memio uid 兜底 441f81d（probe_pid 三用例入 tests/，WSL Alpine cargo test 全套件绿，selftest ALL GREEN）。
 
@@ -181,7 +181,7 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
 - **工单 v5 协议批 f88c479**（SKILL 1.15.0 同 commit）：`extraction.recipe` 动作序列进协议（active 必填/passive 恒 null；每动作六字段全必填零默认——name/locate[module+offset+指针链，不收裸 VA]/write.hex/expect 写前核对谓词/interval_ms/window_s）；mode 语义重写 active=B 层内核写触发（FART 进程内调用语义废除）；seed_plan 删除；B3 = 外循环欠账零协议表达；羽化闸门 v5 语义门（passive 带 recipe 拒/active 缺 recipe 拒/未要求 phys_write 拒）。
 - **phys_write 接线批 7902b9c**：Channel trait 增 write（写后回读对账 = 引擎行为常量）；profile write op 升 OpWrite+Write40V1（与读同构假设，真机轮钉死）；引擎 recipe 执行器（locate 指针链解引用→expect 重试→写→回读对账→recipe_write 事件）；recipe_exec 三用例（全链正例 + 闸门双负例）WSL 全绿——**模拟环境全链自走通**。
 - **fence 族知识批 4b8f0fe**（SKILL 1.15.1 同 commit）：§8 第三条族知识"抽取重建族·B2 写配方推导"入册——形态级方法论（形态双证/B2 判型语义/桌面推导三步/recipe 字段映射/自校验覆盖区生成侧拒绝），诚实标注真机验证未发生。
-- **剩余欠账（如实）**：tosks 实例的写配方本体（具体 locate/expect/write 值）未生成——流解密段已实证（密钥静态 ASCII 双钥 + 原位反馈解密），但配方目标位在 LSPlant 惰性回填层（ArtMethod entry_point 写位），其直接实证需首调回填路径走通或真机观察，桌面段止于解密链（斧头裁决：不再深挖）；首战实机校准 = 设备窗口重开时 active 工单真机验证（同时核 Write40V1 布局假设与毒标记复位假说）。
+- **剩余欠账（如实）**：tosks 实例的写配方本体（具体 locate/expect/write 值）未生成——流解密段已实证（密钥静态 ASCII 双钥 + 原位反馈解密）；配方目标位在 LSPlant 惰性回填层（ArtMethod entry_point 写位），桌面实证路径 = 完整陪跑消费链（轨道 C 第二级推进，进行中）；首战实机校准 = 设备窗口重开时 active 工单真机验证（同时核 Write40V1 布局假设与毒标记复位假说）。
 
 ---
 
