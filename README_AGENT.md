@@ -181,7 +181,7 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
 - **工单 v5 协议批 f88c479**（SKILL 1.15.0 同 commit）：`extraction.recipe` 动作序列进协议（active 必填/passive 恒 null；每动作六字段全必填零默认——name/locate[module+offset+指针链，不收裸 VA]/write.hex/expect 写前核对谓词/interval_ms/window_s）；mode 语义重写 active=B 层内核写触发（FART 进程内调用语义废除）；seed_plan 删除；B3 = 外循环欠账零协议表达；羽化闸门 v5 语义门（passive 带 recipe 拒/active 缺 recipe 拒/未要求 phys_write 拒）。
 - **phys_write 接线批 7902b9c**：Channel trait 增 write（写后回读对账 = 引擎行为常量）；profile write op 升 OpWrite+Write40V1（与读同构假设，真机轮钉死）；引擎 recipe 执行器（locate 指针链解引用→expect 重试→写→回读对账→recipe_write 事件）；recipe_exec 三用例（全链正例 + 闸门双负例）WSL 全绿——**模拟环境全链自走通**。
 - **fence 族知识批 4b8f0fe**（SKILL 1.15.1 同 commit）：§8 第三条族知识"抽取重建族·B2 写配方推导"入册——形态级方法论（形态双证/B2 判型语义/桌面推导三步/recipe 字段映射/自校验覆盖区生成侧拒绝），诚实标注真机验证未发生。
-- **剩余欠账（如实）**：tosks 实例的写配方本体（具体 locate/expect/write 值）未生成——流解密段已实证（密钥静态 ASCII 双钥 + 原位反馈解密）；配方目标位在 LSPlant 惰性回填层（ArtMethod entry_point 写位），桌面实证路径 = 完整陪跑消费链（轨道 C 第二级推进，进行中）；首战实机校准 = 设备窗口重开时 active 工单真机验证（同时核 Write40V1 布局假设与毒标记复位假说）。
+- **剩余欠账（如实）**：tosks 实例的写配方本体（具体 locate/expect/write 值）未生成——流解密段已实证（密钥静态 ASCII 双钥 + 原位反馈解密）；配方目标位在 LSPlant 惰性回填层（ArtMethod entry_point 写位），桌面实证路径 = 完整陪跑消费链（轨道 C 第二级推进，进行中）；首战实机校准 = 设备窗口重开时 active 工单真机验证（同时核 Write40V1 布局假设与毒标记复位假说）——**三验作业序已备**：`exuvia-device-rounds/B层触发线设备窗口操作手册.md`（①probe 写金丝雀钉 Write40V1 → ②重装+真实点按+race 工单（毒标记复位+B2 真机观察）→ ③active 工单试刃；probe drv 已扩 `drv_self_write` 自体金丝雀写回读步骤）。
 
 ---
 

@@ -13,7 +13,8 @@
 //             bytes_match=1 同批在场);版本间漂移,本探针只报事实不裁决。
 //   0x100 模块基址 req[24B]: pid:u32@+0x00 | name_ptr:u64@+0x08 | base:u64@+0x10(回写)
 //   另有 0x401 批量读 / 0x50 查 pid / 0x200 写 / 0x40,0x41 进程隐藏
-// 安全:本探针只触碰 0x400/0x100 读类命令;写与隐藏永不测试;
+// 安全:本探针触碰 0x400/0x100 读类命令与 0x200 写(仅自体金丝雀——工单 v5
+//       写通道核验,写后即还原);跨进程写与隐藏永不执行;
 //       每次系统调用都在 fork 出的子进程里执行,子进程崩了父进程照常出报告。
 use super::memio::{find_pid_by_pkg, read_maps, Reader};
 use crate::{emit, jh, jn, js};
@@ -23,6 +24,7 @@ const NR_QUOTACTL: u64 = 60; // quotactl(该驱动同时钩此号做触摸模拟
 const MAGIC_FD: u64 = 0x268; // ditpro arg0 魔数
 const CMD_READ: u64 = 0x400;
 const CMD_MODBASE: u64 = 0x100;
+const CMD_WRITE: u64 = 0x200; // 写自体金丝雀(工单 v5 写通道的探针侧核验)
 const ABI_TAG: &str = "ditpro-kpm-rw-1.4.2";
 
 #[repr(C)]
@@ -82,6 +84,17 @@ fn drv_read(pid: u32, addr: u64, size: u64, flags: u32) -> (i64, i32, Vec<u8>) {
     (r, e, out)
 }
 
+// 经驱动写(与读同构假设的 40B 请求,buf 指向源数据;探针只写自体金丝雀)
+fn drv_write(pid: u32, addr: u64, data: &[u8]) -> (i64, i32) {
+    let req = ReadReq {
+        pid, _pad0: 0, addr,
+        buf: data.as_ptr() as u64,
+        size: data.len() as u64,
+        flags: 0, _pad1: 0,
+    };
+    raw_sys(NR_DCOOKIE, MAGIC_FD, &req as *const ReadReq as u64, CMD_WRITE)
+}
+
 pub fn run(pkg: Option<&str>) {
     emit(&[("k", js("drv_begin"))]);
 
@@ -112,6 +125,33 @@ pub fn run(pkg: Option<&str>) {
                    ("ret", jn(r)), ("errno", jn(e)),
                    ("bytes_match", jn(matched as u8)),
                    ("out_head", js(&hex(&out)))]);
+        });
+    }
+
+    // 步骤 1½(工单 v5):写自体金丝雀——Write40V1(与读同构)假设的探针侧核验。
+    // 只写自己栈上的 8 字节槽:原值 → 驱动写新值 → 驱动读回核对 → 驱动写还原 → 再读回核对。
+    // 成功判据 = 字节比对(返回值语义跨版本漂移不作数,同读路径教义);
+    // 任一步不符响亮报字段,不静默。
+    {
+        let tag = "self_write_canary".to_string();
+        guarded(&tag, move || {
+            let mut slot: [u8; 8] = [0x11; 8];
+            let orig = slot;
+            let newv: [u8; 8] = [0xA5, 0x5A, 0xC3, 0x3C, 0x96, 0x69, 0xF0, 0x0F];
+            let mypid = unsafe { libc::getpid() } as u32;
+            let addr = slot.as_mut_ptr() as u64;
+            let (wr, we) = drv_write(mypid, addr, &newv);
+            let readback = drv_read(mypid, addr, 8, 0).2;
+            let wrote_ok = readback == newv;
+            let (rr, _re) = drv_write(mypid, addr, &orig); // 还原
+            let verify = drv_read(mypid, addr, 8, 0).2;
+            let restored_ok = verify == orig;
+            emit(&[("k", js("drv_self_write")), ("abi", js(ABI_TAG)),
+                   ("ret", jn(wr)), ("errno", jn(we)),
+                   ("restore_ret", jn(rr)),
+                   ("bytes_match", jn(wrote_ok as u8)),
+                   ("restored", jn(restored_ok as u8)),
+                   ("out_head", js(&hex(&readback)))]);
         });
     }
 
