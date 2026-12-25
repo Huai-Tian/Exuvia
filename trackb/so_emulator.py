@@ -72,7 +72,7 @@ DT_NULL, DT_HASH, DT_STRTAB, DT_SYMTAB, DT_SYMENT = 0, 4, 5, 6, 11
 DT_GNU_HASH, DT_JMPREL = 0x6FFFFEF5, 23
 DT_INIT_ARRAY, DT_INIT_ARRAYSZ = 25, 27
 DT_INIT = 12
-R_RELATIVE, R_GLOB_DAT, R_JUMP_SLOT = 1027, 1025, 1026
+R_RELATIVE, R_GLOB_DAT, R_JUMP_SLOT, R_ABS64 = 1027, 1025, 1026, 257
 
 
 class Elf:
@@ -367,6 +367,19 @@ def make_libc(uc, elf):
     def f_ftell(x0, x1, x2, x3, x4=0, x5=0):
         f = files.get(x0)
         return f.tell() if f else 0
+
+    # r34 (Battle-4 抽取重建族): logcat surface — shells narrate their own
+    # runtime decisions ("[-]decrypt failed", "Failed to init runtime", ...).
+    # Capturing tag+fmt turns silent early-exits into readable evidence.
+    # printf-style args land raw (fmt unformatted — honest and cheap).
+    def f_log_print(x0, x1, x2, x3, x4=0, x5=0):
+        try:
+            tag = cstr(x1).decode(errors='replace') if x1 else ''
+            fmt = cstr(x2).decode(errors='replace') if x2 else ''
+            svc_events.append({'log': '%d' % x0, 'tag': tag, 'fmt': fmt})
+        except Exception:
+            pass
+        return 0
 
     # dl bridge (r28): mini-linkers dlopen("")/their own libraries and resolve
     # self-symbols via dlsym — a NULL handle sends the shell into its embedded
@@ -1292,6 +1305,8 @@ def make_libc(uc, elf):
         'sigprocmask': f_noop, 'sigprocmask64': f_noop,
         'inflate': f_inflate, 'inflateInit_': f_inflateInit_, 'inflateEnd': f_inflateEnd,
         'fopen': f_fopen, 'fread': f_fread, 'fclose': f_fclose,
+        '__android_log_print': f_log_print, '__android_log_vprint': f_log_print,
+        '__android_log_write': f_log_print,
         'fseek': f_fseek, 'lseek': f_lseek, 'ftell': f_ftell,
         'mmap': f_mmap, 'munmap': f_noop,
         'pthread_create': f_pthread_create,
@@ -1452,7 +1467,9 @@ def main():
             # layer no-ops (see the constant).
             shndx, val = sym_def(symidx)
             if shndx and val and name not in LIBC_FORCE:
-                uc.mem_write(r_offset, struct.pack('<Q', val))
+                # S+A is the linker contract for GLOB_DAT too; every battle-verified
+                # shell so far carried addend=0 there, so plain val kept passing.
+                uc.mem_write(r_offset, struct.pack('<Q', (val + addend) & 0xFFFFFFFFFFFFFFFF))
                 continue
             sa = STUB + 8 * i
             i += 1
@@ -1472,6 +1489,17 @@ def main():
             stub_addr[sa] = fn
             stub_addr[sa + 1] = name  # type tag for logging
             uc.mem_write(r_offset, struct.pack('<Q', sa))
+        elif rtype == R_ABS64 and symtab_off:
+            # r33 (抽取重建族 Battle-4): R_AARCH64_ABS64 data relocations were
+            # silently skipped — every statically-linked libc++ shell assembles
+            # its vtable/VTT slots through them (1826 entries here: _ZTV/_ZTC/
+            # _ZTI families). Symptom: std::ifstream construction dereferenced
+            # a NULL vtable slot and died before any shell logic ran. Semantics
+            # = S + A (linker contract). Undefined data imports (shndx == 0,
+            # zero occurrences across the battle corpus) stay honestly 0.
+            shndx, val = sym_def(symidx)
+            if shndx and val:
+                uc.mem_write(r_offset, struct.pack('<Q', (val + addend) & 0xFFFFFFFFFFFFFFFF))
     for r_offset, rtype, symidx, addend in elf.relocations():
         if rtype == R_RELATIVE:
             # RELA addends are SIGNED int64 — apply two's-complement like a
@@ -1805,7 +1833,10 @@ def main():
         # r29: per-spec best-effort — one bad address must not kill the run's output
         for spec in args.dump_mem:
             try:
-                va_s, ln_s, path = spec.split(':')
+                # maxsplit=2: Windows drive-letter paths ('C:\...') otherwise
+                # split into a 4th segment and vanish into the except (e05aaf0
+                # lesson family — backslash/host-path contracts must survive).
+                va_s, ln_s, path = spec.split(':', 2)
                 blob = bytes(uc.mem_read(int(va_s, 0), int(ln_s, 0)))
                 open(path, 'wb').write(blob)
             except Exception:
