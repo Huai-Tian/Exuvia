@@ -38,6 +38,7 @@ Exuvia 是一个**面向 AI Agent 的 Android 通用脱壳 / 修复流水线**�
 - 动态采集线 P1（2026-12-24）：exec 真机双轮收口——驱动返回值语义漂移根治 + 扫描调参实证 + 载荷三重身份闭合，见 §0.5.4。
 - 动态采集线 P3（2026-12-24）：E2EE 4.2.1 通信轮真机收口——WiFi 反拨全链 + 守护生命周期动词 + vdex 字节漂移定性，见 §0.5.5。
 - 主动触发线教义（2026-12-24 维护者裁决）：SKILL 1.14.0 入册——战场边界只攻新一代壳、B 内核写触发为主战场（内核侧主动触发为先行者空白）、A 地基不扩兵、C 克隆出册远期备选、D Zygote 永久否决；第一战场 = 抽取族修复战役样本。
+- 抽取重建族战役（2026-12-25）：设备竞态受挫 → 桌面判型收口——so_emulator 生命周期全通 + 解密器全坐标 + B2 型判型定型（LSPlant 惰性回填层），so_emulator 三修 + uid 兜底同批入册，见 §0.5.6。
 
 ## 0.5 战役档案（终态事实底座——接手 Agent 从这里继续）
 
@@ -153,6 +154,27 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
 **守护生命周期动词真机裁决**：status/stop 在真机全部正确（status 报 alive:true + 状态回读；stop SIGTERM 优雅退出 + 状态目录零残留）；缺 ECLOSION_SECRET 时响亮拒绝且不留状态目录（真机实证）。一处环境插曲定性：首场会话结束后守护死于非优雅路径（状态目录残留、状态文件 mtime 与会话切换时点吻合）——根因是开发侧 adb shell 宿主被端时 SIGHUP 波及子进程，非守护缺陷；`nohup setsid` 脱离会话形态复测：守护存活（PPID=1）、生命周期动词全绿。开发期正确拉起形态入档：`ECLOSION_SECRET=… nohup setsid … &`（生产形态不受影响）。
 
 **里程碑状态**：P1（exec 本地直采）+ P2（载体 4.2.1 换血）+ P3（通信轮）全部收口。被动回路双形态（exec 直采 / run+collect 会话）真机均毕业；SKILL §10 DRAFT v0 转正条件 = passive+active 双回路真机验证，active 回路未开工，契约维持 DRAFT。下一站 P4：主动回路（触发器设计需维护者裁决——触发 ≠ 注入铁律内）。
+
+### 0.5.6 抽取重建族战役档案：设备竞态受挫 → 桌面判型收口（2026-12-25，样本 = 第二战修复线毕业同一加固对）
+
+**战略背景**：tosks 加固对（私有语料）在静态时代经"第三方 dump + 修复管线"已毕业（§0.5.1 v12 双真机 + §0 里程碑），外循环 7 笔欠账列而未销（handoff 产物存 `workspace/exuvia-device-rounds/tosks-facts/handoff-tosks/`，attempts.log 空 = 无人认领）。12 月设备窗口重开该样本作 P4 触发线第一战场（§8 裁决钦定"抽取族修复战役样本"），三轮竞态采集受挫后转桌面。
+
+**设备竞态受挫事实（12 月，OPPO PGX110）**：壳严格启动来源检测——am/shell/root 拉起后数秒内静默退出（stay=0、无崩溃日志）；进程 init 中途改 argv0（cmdline 匹配扑空，引擎已加 uid 兜底修正，441f81d）；反复折腾后疑毒标记落盘（用户亲手点图标亦退出；重装+清数据复位假说留待设备窗口验证）。app 在无 root 进程活动时经真实点按可正常存活。
+
+**桌面判型（2026-12-25，零设备，so_emulator）**——`libtosks_a64.so`（1.37MB）生命周期全通：
+
+- **装载-生命周期链**：init_array 11 条 → JNI_OnLoad（0x97c6c，返回 1.6）→ 注册唯一原生入口 `native_attach(Lcom/tosks/jiagu/StubApp;)V` @0x8a6a8 → 会话模式连跑全通，logcat 桥捕获壳自述：`SDK_INT = %d` + `init done! quick_on_stack_replace = %p, quick_on_stack_back = %p`（tag=NDK_JIAGU）。
+- **重建引擎**：so 静态链接 **LSPlant v2**（Hook/UnHook/IsHooked/MakeClassInheritable + shadowhook）+ **startop::dex 全套 DexBuilder**（MakeClass/CreateField/CreateMethod/AddInstruction/CreateImage——Google dexbuilder）+ **slicer/dex::Writer/ir** 三件——运行时**合成** dex 非"还原明文 dex"。重建产物经 `art::DexFile::OpenMemory`（三签名枚举，dlsym）→ InMemoryDexFile → `DexFile_setTrusted`（MakeDexFileTrusted）。
+- **解密器全坐标（紧凑流 → 明文）**：`0x961b0(buf, len, &outlen)` 主函数；**双 16 字节密钥经全局指针表 0x16e7b0/0x16e7b8 装载（q 寄存器）**——表在 .bss（运行时填充，静态文件不存在）；0x958cc 密钥材料展开（逐字节 memcpy）；0x96020 解密主体（多寄存器轮换 XOR 循环，0x95f80 现场）；**末字节 padding 校验**（len-1 处非 0x11/0x00 才算成功，失败走 `[-]decrypt failed`）。密文输入来自壳 dex 未申报区（2.36MB 紧凑重排，12 月已实证）。
+- **trampoline 现场合成**：init done 前用 movk 序列现场拼 8 字节 `ldp x29,x30,[sp],#0x10`+`ret` 写入两个跳板 buffer——quick_on_stack_replace/back 两跳板 = **惰性回填层**（LSPlant 挂方法入口，首调时经跳板走解密回填）。
+- **壳的 ART 写函数清单（dlsym 目标 = B 层写配方的镜像坐标）**：ArtMethod::RegisterNative/UnregisterNative（多签名）、ClassLinker::SetEntryPointsToInterpreter/FixupStaticTrampolines/RegisterNative、instrumentation::UpdateMethodsCodeToInterpreterEntryPoint/InitializeMethodsCode、mirror::Class::SetStatus（4 签名）、jit::JitCodeCache::MoveObsoleteMethod/DoCollection、ScopedSuspendAll C2/D2、Runtime::instance_/SetJavaDebuggable、jni::JniIdManager::EncodeGenericId + 三入口点符号（art_quick_generic_jni_trampoline 等）——覆盖 ART 4.x~14 命名空间三版本跨度。
+- **环境侦察面**：SDK_INT/preview_sdk 属性、**SELinux 上下文自检（`tcontext=u:r:init:s0` 常量在 so）**、dlopen("exynos9810") 设备探测（真机上亦失败，无害）、Java 反射 fallback 链（ArtMethod/accessFlags/AccessibleObject——dlsym 失败时的备用布局获取路径）。
+
+**B 层判型结论（P4 教义 B1/B2/B3 分类，本族定型）**：**B2 重加密型为主 + LSPlant 惰性回填层**——密文静态恒在（未申报区），密钥运行时构造（.bss 指针表），每轮启动解密确定性 → 采集窗内多轮 sha256 一致性预期成立（stable_rounds 设计适配）；回填决策点 = ArtMethod.entry_point 写位（壳 RegisterNative/LSPlant hook 现场与内核写同构）。**无 B1 全局开关位**（不存在"已解密"标志可翻）；B3 现场派生不成立（密钥非运行时随机派生）。写配方目标候选：翻壳 .bss ART 句柄槽中 ArtMethod 指针 + entry_point → 令全量方法走"已调用"回填路径——Phase 2 工程输入。
+
+**诚实边界**：native_attach（attachBaseContext 阶段）已全通；**紧凑流消费链未走通**（AssetHooker Java 侧拦截 → 0x961b0 解密 → DexBuilder 合成 → OpenMemory）——该链需要更深 Java 假世界（StubApp 后续 Java 方法经 JNI 反调 native），属下一战役段桌面工程；解密器坐标与判型不依赖该链成立（静态测绘 + 自述日志双证）。
+
+**引擎修正同批入册**：so_emulator 三修 7cd3360（R_ABS64 数据重定位 S+A——libc++ 静态链接壳 vtable 拼接零处理根治，1826 条实证；logcat 桥——壳自述成仿真证据；--dump-mem 盘符切分）+ memio uid 兜底 441f81d（probe_pid 三用例入 tests/，WSL Alpine cargo test 全套件绿，selftest ALL GREEN）。
 
 ---
 
