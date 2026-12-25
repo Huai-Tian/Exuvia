@@ -188,6 +188,7 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
   - **踩坑入档**：首轮 scan 误选 r--s（47 轮零命中）——wo-passive-002 evidence 里早有设备事实"base.apk maps are r--s and **carry no dex**"，选参前未查旧账；教训：工单 scan 参数必先对照同设备已记录 evidence，不凭直觉。
   - **裁决点（维护者）**：主动回路**机械链**（协议 v5→闸门→定位→expect→phys_write→回读→收割→manifest）已在真机走通（良性靶+良性配方）；SKILL §10 转正条件"passive+active 双回路真机验证"是否以机械链达标即可转正、还是要求真壳样本 active 命中，待裁决。剩余真机项 = 手册②（tosks 重装+真实点按，需人手）与③（tosks 配方实机）。
   - 设备现场：原包已装（tosks 版已卸——手册②本就要求重装）；新二进制（含 drv_self_write，sha 9bf8c162…）在设备；产物档 `exuvia-device-rounds/basic-b/`（runtime-log/events/maps/tar.gz/manifest + 桌面对账脚本）；剩余作业手册 = `exuvia-device-rounds/B层触发线设备窗口操作手册.md`（验①与基础线已完成打勾）。
+  - **tosks race 重试（同日下午，race-002 工单 = v5 升级版，全部 adb 无人操作）**：① **uid 兜底真机验证 PASS**——12 月三轮 race 的实际死因实证为 cmdline 匹配扑空后引擎从未找到 pid（旧 events 流水 target_launch 后零事件）；新二进制 target_pid 命中，修复生效；② **am start 秒死复现**（拉起后 6 秒内进程死亡并被回收）；race2 的"900 轮扫描"系**僵尸进程空 maps 误读**（read_maps 对已死未收尸 pid 返回空表不报错——引擎层事实，诚实入档；改进候选：maps 为空连续 N 轮报 target-died，留待需要时）；③ **payload 死于物化前**（桌面逆向已证 ZygoteDetector 在消费链中途，击杀先于重建完成）——am start 竞速结构性必输，非时序问题；④ input tap 与 scrcpy 点击（同为合成输入）同样闪退（用户实证 scrcpy）——检测面对 am/合成输入/进程注入三类启动全部免疫，**唯一存活路径仍是手指触控**（12 月实证）；维护者判断当前设备环境异常（scrcpy 也闪退），真机调好后再交测试——手指通道验证 + payload 采集留待用户窗口；⑤ tosks 已重装（毒标记假说随卸载复位——但三类合成启动全死说明复位与否不影响这些通道，手指通道是否受影响待用户验证）。
 
 ---
 
