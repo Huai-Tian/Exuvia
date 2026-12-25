@@ -15,7 +15,8 @@ pub enum Tier {
     L2,
 }
 
-/// 提取模式（§9：passive = 加载期整 dex 解密族，零进程内触发；active = FART 式方法触发）
+/// 提取模式（§9：passive = 加载期整 dex 解密族，零触发纯直扫；
+/// active = B 层内核写触发——翻转壳决策位后被动收割，工单 v5 起 recipe 必填）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ExtractionMode {
@@ -92,11 +93,65 @@ pub struct WoExtraction {
     /// 挂钩引擎存在时 = 挂钩规范；被动模式 = 计时/侦察提示。
     /// 只挂 ART 标准入口（§9 教义集），永不挂壳符号
     pub art_anchors: Vec<String>,
-    /// active 模式专用：fart_plan 产物文件引用（与工单同包交付）
-    pub seed_plan: Option<SeedPlanRef>,
+    /// active 模式必填（passive 恒 null）：B 层写配方（§9 主动触发线；
+    /// B3 现场派生型无位可翻 = 配方无法生成，诚实进外循环欠账清单）
+    pub recipe: Option<WoRecipe>,
     /// AGENT 按族给出的载荷直扫配置——载荷直扫 = 通用定位主通路（2026-11-06 设备实证，§9）；
     /// 采集器零内置扫描策略（zero-sample 从"无壳特征"延伸到"无扫描策略"，2026-10-24 维护者裁定）
     pub scan: WoScan,
+}
+
+/// 写配方（工单 v5）：动作有序序列，全部字段必填零默认——协议极简且无歧义
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WoRecipe {
+    pub actions: Vec<WoAction>,
+}
+
+/// 单个写动作：定位 → 写前核对 → 写 → 写后回读（行为常量）
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WoAction {
+    /// 动作标识（manifest/runtime-log 回报键）
+    pub name: String,
+    pub locate: WoLocate,
+    pub write: WoWrite,
+    /// 写前核对谓词："nonzero" 或 hex 恒等串（无前缀）
+    pub expect: String,
+    /// expect 不符时的重试间隔（毫秒）
+    pub interval_ms: u64,
+    /// 重试封顶（秒）；达窗耗尽 = 错误码退出
+    pub window_s: u64,
+}
+
+/// 写位机械定位链（ASLR 自适应，零语义）——不收裸 VA（生单方在桌面，设备基址未知）
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WoLocate {
+    /// 目标进程 maps 内模块名（后缀匹配，如壳 so 文件名）
+    pub module: String,
+    /// 模块基址起偏移（hex 字符串，无前缀 0x）
+    pub offset: String,
+    /// 可空指针跟随跳表：逐跳读 size 字节得下一地址，最终地址 = 写目标
+    pub chain: Vec<WoChainHop>,
+}
+
+/// 指针链单跳：读 [当前地址 + offset] 处 size 字节 → 下一地址
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WoChainHop {
+    /// 4 或 8
+    pub size: u8,
+    /// 相对当前地址的偏移（hex 字符串）
+    pub offset: String,
+}
+
+/// 写值字节串（长度即写宽；字节序 = 内存序，LE 整数需逆序）
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WoWrite {
+    /// 无前缀 hex 字节串
+    pub hex: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
@@ -146,15 +201,6 @@ pub struct WoScanCarve {
     pub verify_header: bool,
     /// 单体上限（字节）
     pub max_size: u64,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SeedPlanRef {
-    pub file: String,
-    pub sha256: String,
-    /// 热层先行（§7 fart_plan hot 层排序）
-    pub hot_first: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]

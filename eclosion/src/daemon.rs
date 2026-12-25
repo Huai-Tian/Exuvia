@@ -88,6 +88,24 @@ pub fn wo_gate_check(wo: &WorkOrder, have_channels: &[String]) -> Result<(), (St
             return Err(("capability".into(), format!("缺 {missing:?} 现有 {have_channels:?}"), "profile 能力须覆盖工单要求".into()));
         }
     }
+    // 工单 v5 语义门(B 层写配方,SKILL §10.1):mode 与 recipe 一致性 + 写通道交叉核对
+    let mode = wo.extraction.mode.as_str();
+    if mode == "passive" && wo.extraction.recipe.is_some() {
+        return Err(("bad-recipe".into(), "passive 工单携带 recipe".into(), "passive 恒 null".into()));
+    }
+    if mode == "active" {
+        let recipe = wo.extraction.recipe.as_ref()
+            .ok_or_else(|| ("bad-recipe".into(), "active 工单缺 recipe".into(), "mode=active 必带写配方;B3 无位可翻样本由生单方进欠账清单".into()))?;
+        if recipe.actions.is_empty() {
+            return Err(("bad-recipe".into(), "recipe.actions 为空".into(), "至少一个写动作".into()));
+        }
+        let has_write = wo.stealth.driver.as_ref()
+            .map(|d| d.channels.iter().any(|c| c == "phys_write"))
+            .unwrap_or(false);
+        if !has_write {
+            return Err(("capability".into(), "active 工单驱动未要求 phys_write".into(), "写配方经内核写通道执行,stealth.driver.channels 须含 phys_write".into()));
+        }
+    }
     Ok(())
 }
 

@@ -57,7 +57,7 @@ fn envelope(kind: &str, seq: u64, order_id: Option<&str>, body: serde_json::Valu
 fn make_workorder(order_id: &str, apk_sha256: &str) -> serde_json::Value {
     json!({
         "$schema": "exuvia.workorder",
-        "workorder_version": 4,
+        "workorder_version": 5,
         "order_id": order_id,
         "target": {
             "package": "com.sim.app",
@@ -68,7 +68,7 @@ fn make_workorder(order_id: &str, apk_sha256: &str) -> serde_json::Value {
         "extraction": {
             "mode": "passive",
             "art_anchors": [],
-            "seed_plan": null,
+            "recipe": null,
             "scan": {
                 "regions": { "perms": "r--p", "anonymous_only": true, "min_size": 4096, "max_size": 67108864, "exclude": [] },
                 "magic": [ { "name": "dex039", "hex": "6465780a30333900" } ],

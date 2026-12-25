@@ -381,16 +381,21 @@ guidance = [
 | Field | Semantics |
 |---|---|
 | `$schema` | literal `"exuvia.workorder"` |
-| `workorder_version` | `4` |
+| `workorder_version` | `5` |
 | `order_id` | opaque string；manifest 原样回显（建议取工单正文 sha256 派生） |
 | `target.package` | 已安装加壳包名 |
 | `target.apk_sha256` | exuvia 分析对象锚——采集器动作前必须核对已安装应用，不符 = 大声拒绝 |
 | `target.launch_activity` | 采集器 am start 启动的组件名——启动目标恒为采集器职责（铁律 5 会话线）；侦察机械提取 |
 | `family.id` | §8 技术族 id（如 `family-3-extract-nop`）；未知 = `"unknown"` |
 | `family.evidence` | 分类依据事实串（如 rodata 符号命中），无判断 |
-| `extraction.mode` | `"passive"`（加载期整 dex 解密族，零进程内触发）/ `"active"`（FART 式方法触发） |
+| `extraction.mode` | `"passive"`（加载期整 dex 解密族，零触发纯直扫）/ `"active"`（B 层内核写触发，§9 主动触发线——翻转壳决策位后被动收割；FART 式进程内调用语义已随注入否决废除） |
 | `extraction.art_anchors` | ART 标准入口符号（§9 教义集）——挂钩引擎存在时 = 挂钩规范；被动模式 = 计时/侦察提示。只挂 ART，永不挂壳符号 |
-| `extraction.seed_plan` | nullable，active 模式专用：`file`+`sha256` 引用 fart_plan 产物文件（与工单同包交付），`hot_first` = 热层先行（§7 fart_plan hot 层） |
+| `extraction.recipe` | nullable，**active 模式必填**（passive 恒 null）：写配方——动作序列由 AGENT 按族静态侦察生成（外包循环主工作流；fence 存配方形态，工单是一次执行的参数实例）；B3 现场派生型无位可翻 = 配方无法生成，诚实进外循环欠账清单，协议零特殊表达 |
+| `extraction.recipe.actions[].name` | 动作标识（manifest/runtime-log 回报键） |
+| `extraction.recipe.actions[].locate` | 写位机械定位链（ASLR 自适应，零语义）：`module`（目标进程 maps 内模块名，后缀匹配）+ `offset`（hex，模块基址起偏移）+ 可空 `chain`（指针跟随跳表——每跳 `{size: 4\|8, offset: hex}`：读当前地址+offset 处 size 字节得下一地址；最终地址 = 写目标）。**不收裸 VA**——生单方在桌面，设备基址未知 |
+| `extraction.recipe.actions[].write` | `{hex}`——写值字节串（无前缀 hex，长度即写宽；字节序 = 内存序，LE 整数需逆序；执行后回读对账为采集器行为常量，不符 = 大声失败，不占协议字段） |
+| `extraction.recipe.actions[].expect` | 写前核对谓词（时序 + 避自校验区的机器执行）：`"nonzero"`（写位非全零）或 hex 恒等串——不符按节奏重试（防写进壳 init 前的未填充区；自校验覆盖区值恒不符即被挡） |
+| `extraction.recipe.actions[].interval_ms` / `.window_s` | expect 重试节奏与封顶（族参数——壳 init 时序由 AGENT 侦察给出）；expect 达窗耗尽 = 错误码退出 |
 | `extraction.scan` | **AGENT 按族给出的载荷直扫配置**——载荷直扫 = 通用定位主通路（2026-11-06 设备实证，§9）；采集器零内置扫描策略（zero-sample 从"无壳特征"延伸到"无扫描策略"，2026-10-24 维护者裁定） |
 | `extraction.scan.regions` | maps 过滤：`perms`（权限过滤串——按族覆盖载荷实际落地权限，设备实证 dex 载荷可落 `"r--p"` 匿名图）/ `anonymous_only` / `min_size` / `max_size` / `exclude` 路径名排除表 |
 | `extraction.scan.magic[]` | `{ name, hex }` 魔数表——族参数入口；hex 为无前缀字节串（dex 魔数含版本字节，白名单区间 035–041），name 供 manifest/runtime-log 回报 |
@@ -408,7 +413,7 @@ Example (CI fixture):
 ```json
 {
   "$schema": "exuvia.workorder",
-  "workorder_version": 4,
+  "workorder_version": 5,
   "order_id": "wo-20261024-001",
   "target": {
     "package": "com.example.app",
@@ -424,9 +429,24 @@ Example (CI fixture):
     ]
   },
   "extraction": {
-    "mode": "passive",
+    "mode": "active",
     "art_anchors": ["openInMemoryDexFilesNative", "openDexFileNative", "dvmRawDexFileOpenArray"],
-    "seed_plan": null,
+    "recipe": {
+      "actions": [
+        {
+          "name": "flip-lazy-decrypt-flag",
+          "locate": {
+            "module": "libexample.so",
+            "offset": "0x16e7b0",
+            "chain": [ { "size": 8, "offset": "0x0" } ]
+          },
+          "write": { "hex": "0000000000000000" },
+          "expect": "nonzero",
+          "interval_ms": 100,
+          "window_s": 30
+        }
+      ]
+    },
     "scan": {
       "regions": { "perms": "r--p", "anonymous_only": true, "min_size": 65536, "max_size": 67108864, "exclude": ["[stack]"] },
       "magic": [
@@ -444,7 +464,7 @@ Example (CI fixture):
   ],
   "stealth": {
     "tier": "L2",
-    "driver": { "required": true, "min_version": "1.4.2", "channels": ["phys_read", "hide_proc"] }
+    "driver": { "required": true, "min_version": "1.4.2", "channels": ["phys_read", "phys_write"] }
   },
   "hygiene": { "hygiene_version": 3, "random_artifacts": true, "one_shot": true },
   "deliverables": ["dex", "runtime-log"]
@@ -629,9 +649,9 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.14.0
+SKILL_VERSION: 1.15.0
 handoff_version: 1    goal_version: 1    proposal_version: 1
-workorder_version: 4    manifest_version: 2    hygiene_version: 3
+workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
 ```
 
@@ -667,4 +687,5 @@ session_version: 1
 - 1.13.2: 协议变更——传输线与命名单元重裁（2026-10-24 维护者裁定链）：① `$schema` 去 collector 中缀（`exuvia.workorder` / `exuvia.manifest` / `exuvia.hygiene`，与静态六物平齐——执行者身份退出协议字段）；② 工单删 `result_channel`（`ResultMethod`/`ArchiveKind`/`WoResultChannel` 随废）——传输唯一线 = E2EE 加密 TCP 会话、归档唯一形态 = tar.gz，文字约定不占字段；③ `target.launch_activity` 改必填（启动目标恒为采集器职责，采集器 am start）；④ `stealth.kpm`→`stealth.driver`、manifest `kpm`→`driver`（KpmReq/KpmChannel/KpmStatus → DriverReq/DriverChannel/DriverStatus——任何读写内核驱动同走一字段，KPM / 独立 .ko 等形态皆可，通道值 phys_read/phys_write/hide_proc 不变）；⑤ 卫生布尔 `no_tcp` 删除（会话线是唯一网络通道为构造事实）；⑥ §9 铁律 5 重写：无 adb——传输与执行走 E2EE 加密 TCP 会话（守护进程反向拨号、设备零监听口、配对共享秘密 + 门闩机钥认证、逐会话新密钥、流量形状混淆），守护进程由用户手动启停，无降级无备选；铁律 4 括注与 §9/§10 残留 frida 字样扫净，卫生目录 transport 通道重写为 E2EE 会话面（残余 = /proc/net/tcp 已建立连接，内核 /proc 过滤原语承载）；⑦ §10 引言增外包循环五角色两线对照表 + 采集验收门四层骨架对齐（①语法 = 魔数+结构可解析 ②范围+哈希 = 产物对账+齐套 ③语义 = 驱动通道回读+env-gates 核验 ④判决 = 覆盖增量）。WORKORDER_VERSION 3 / MANIFEST_VERSION 2 / HYGIENE_VERSION 2，SKILL_VERSION 1.13.2 同 commit。
 - 1.13.7: 载体换血（无协议变更）——E2EE 载体锚定 4.1.0→**4.2.1**（2026-12-24 维护者裁决"通信轮前升"，真机通信轮前完成以免烧旧载体打的设备轮）：vendored 副本按 4.1.0 期同配方换血（去 CLI/ffi、snow 分叉经仓根 patch——对账 fork 内容零差异未动）；4.2.0 新面 `Outbound`/`born_with` add-only，羽化与主机消费的 API 签名零变更，代码零改动；4.1.0↔4.2.1 文件互传互通（断代仅对 ≤4.0.0），§9 铁律 5 锚定文本同步。协议版本不动（workorder 4 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.13.7 同 commit。
 - 1.14.0: 理念增订（无协议变更）——§9 新增**主动触发线**小节，2026-12-24 维护者裁决落定：① 战场边界（采集线只攻新一代企业级壳，旧壳由既有工具生态服务、修复线 dump 来源不可知承接生态位）；② 注入否决令的根据成文为不变量（目标进程地址空间内零我方可过滤之物，间接手段以后果论）；③ 主战场 B = 内核写触发（phys_write 翻转壳自身决策数据位，B1/B2/B3 型谱与诚实边界，写配方走外包循环主工作流，避自校验区；先行者调研入档：FART 全量主动调用全部进程内实现、BPFDex(TIFS'25)/Purifire 止步内核被动观测与规避、内核侧主动触发无人占位）；④ 地基 A = 外部输入不扩兵；⑤ C 克隆替身出册为远期备选（重返过三次法则）；⑥ D Zygote 注入永久否决（后果违不变量）；⑦ Purifire 式内核侧结果伪造记为卫生目录待生长项。第一战场 = 抽取族修复战役样本（运行时回填型）。协议版本不动（workorder 4 / manifest 2 / hygiene 3 / session 1），SKILL_VERSION 1.14.0 同 commit。
+- 1.15.0: 协议变更——工单 v5（`workorder_version` 4→5，B 层写配方进协议，抽取重建族 Battle-4 桌面判型收口的工程落点）：① `extraction.mode` 语义重写——`"active"` 自 FART 式方法触发改为 **B 层内核写触发**（§9 主动触发线：翻转壳决策位后被动收割；进程内调用语义随注入否决已死，1.13.5 旧表述一并废除）；② 新增 `extraction.recipe`（active 必填 / passive 恒 null）：动作序列，每动作六字段全必填零默认——`name`（回报键）/`locate`（`module`+`offset`+可空指针链 `chain[{size,offset}]`，ASLR 自适应，**不收裸 VA**——生单方在桌面不知设备基址）/`write.hex`（字节串，长度即写宽，内存序）/`expect`（写前核对谓词 `"nonzero"` 或 hex 恒等串——时序与避自校验区的机器执行：防写进壳 init 前未填充区、自校验覆盖区值恒不符即挡）/`interval_ms`/`window_s`（重试节奏与封顶，族参数）；写后回读对账 = 采集器行为常量（不符大声失败），不占协议字段；③ `seed_plan` 删除——FART 方法级调用种子与 B 层写触发语义冲突（羽化不调方法只翻位），fart_plan 方法论留在修复线（1.10.6）不受影响；④ B3 现场派生型无位可翻 = 配方无法生成，诚实进外循环欠账清单，协议零特殊表达（判型先例：Battle-4 B2 型实证）；⑤ 写位避自校验区 = AGENT 配方生成纪律（§9 教义原文），协议不设禁区字段——配方外即被避开。serde 侧 WoExtraction 增 `recipe` 删 `seed_plan` + 五新类型（WoRecipe/WoAction/WoLocate/WoChainHop/WoWrite）；锚点三向同步（kinds 随新类型扩）。WORKORDER_VERSION 5，SKILL_VERSION 1.15.0 同 commit。
 - Before adapting to a new environment, compare `exuvia --version` against these.

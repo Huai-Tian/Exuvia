@@ -1,7 +1,7 @@
 //! 文档即测试：SKILL.md 的 fixture 与版本锚点是活契约。
 //! 三向锚定：SKILL 示例 ↔ serde 类型 ↔ 版本常量。任一侧漂移，此测试即红。
 
-use exuvia::protocol::{CollectorManifest, Goal, HygieneCatalog, Proposal, SessionEnvelope, WorkOrder};
+use exuvia::protocol::{CollectorManifest, ExtractionMode, Goal, HygieneCatalog, Proposal, SessionEnvelope, WorkOrder};
 use exuvia::report::{DebtFile, EvidenceManifest, Report, WorkPackage};
 
 fn skill_md() -> String {
@@ -91,6 +91,14 @@ fn skill_json_fixtures_parse_through_serde_types() {
                 assert_eq!(w.workorder_version, exuvia::version::WORKORDER_VERSION);
                 assert_eq!(w.hygiene.hygiene_version, exuvia::version::HYGIENE_VERSION);
                 assert_eq!(w.schema, "exuvia.workorder");
+                // 工单 v5 语义门：fixture 展示 active 形态——recipe 必在，
+                // 动作全字段由 deny_unknown_fields 结构性锚定
+                assert_eq!(w.extraction.mode, ExtractionMode::Active);
+                let recipe = w.extraction.recipe.as_ref()
+                    .expect("active-mode workorder fixture must carry extraction.recipe");
+                assert_eq!(recipe.actions.len(), 1);
+                assert!(!recipe.actions[0].write.hex.is_empty());
+                assert_eq!(recipe.actions[0].expect, "nonzero");
                 kinds |= 64;
             }
             Some("exuvia.manifest") => {
