@@ -165,14 +165,14 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
 
 - **装载-生命周期链**：init_array 11 条 → JNI_OnLoad（0x97c6c，返回 1.6）→ 注册唯一原生入口 `native_attach(Lcom/tosks/jiagu/StubApp;)V` @0x8a6a8 → 会话模式连跑全通，logcat 桥捕获壳自述：`SDK_INT = %d` + `init done! quick_on_stack_replace = %p, quick_on_stack_back = %p`（tag=NDK_JIAGU）。
 - **重建引擎**：so 静态链接 **LSPlant v2**（Hook/UnHook/IsHooked/MakeClassInheritable + shadowhook）+ **startop::dex 全套 DexBuilder**（MakeClass/CreateField/CreateMethod/AddInstruction/CreateImage——Google dexbuilder）+ **slicer/dex::Writer/ir** 三件——运行时**合成** dex 非"还原明文 dex"。重建产物经 `art::DexFile::OpenMemory`（三签名枚举，dlsym）→ InMemoryDexFile → `DexFile_setTrusted`（MakeDexFileTrusted）。
-- **解密器全坐标（紧凑流 → 明文）**：`0x961b0(buf, len, &outlen)` 主函数；**双 16 字节密钥经全局指针表 0x16e7b0/0x16e7b8 装载（q 寄存器）**——表在 .bss（运行时填充，静态文件不存在）；0x958cc 密钥材料展开（逐字节 memcpy）；0x96020 解密主体（多寄存器轮换 XOR 循环，0x95f80 现场）；**末字节 padding 校验**（len-1 处非 0x11/0x00 才算成功，失败走 `[-]decrypt failed`）。密文输入来自壳 dex 未申报区（2.36MB 紧凑重排，12 月已实证）。
+- **解密器全坐标（紧凑流 → 明文）**：`0x961b0(buf, len, &outlen)` 主函数；双 16 字节密钥经全局指针表 0x16e7b0/0x16e7b8 装载（q 寄存器）——指针表由 **RELATIVE 重定位装载期物化**（`.rela.dyn[1680/1681]`，addend 直指 .rodata 明文 ASCII 钥：`"bajk3b4j3bvuloa3h"` / `"mers46ha35ga23hn"` 案例实证——12 月"运行时构造"系 .bss 视角误判，修正为**密钥静态在案**）；0x96020 解密主体（16B 块循环，密文反馈式：keystream = 0x959e0 由当前密文块+双钥轮换现场派生，**原位解密**）；末字节 padding 校验（528→512，pad 16B）；失败走 `[-]decrypt failed`。密文输入来自壳 dex 未申报区头 0x210 字节（其余为明文直拷）。
 - **trampoline 现场合成**：init done 前用 movk 序列现场拼 8 字节 `ldp x29,x30,[sp],#0x10`+`ret` 写入两个跳板 buffer——quick_on_stack_replace/back 两跳板 = **惰性回填层**（LSPlant 挂方法入口，首调时经跳板走解密回填）。
 - **壳的 ART 写函数清单（dlsym 目标 = B 层写配方的镜像坐标）**：ArtMethod::RegisterNative/UnregisterNative（多签名）、ClassLinker::SetEntryPointsToInterpreter/FixupStaticTrampolines/RegisterNative、instrumentation::UpdateMethodsCodeToInterpreterEntryPoint/InitializeMethodsCode、mirror::Class::SetStatus（4 签名）、jit::JitCodeCache::MoveObsoleteMethod/DoCollection、ScopedSuspendAll C2/D2、Runtime::instance_/SetJavaDebuggable、jni::JniIdManager::EncodeGenericId + 三入口点符号（art_quick_generic_jni_trampoline 等）——覆盖 ART 4.x~14 命名空间三版本跨度。
 - **环境侦察面**：SDK_INT/preview_sdk 属性、**SELinux 上下文自检（`tcontext=u:r:init:s0` 常量在 so）**、dlopen("exynos9810") 设备探测（真机上亦失败，无害）、Java 反射 fallback 链（ArtMethod/accessFlags/AccessibleObject——dlsym 失败时的备用布局获取路径）。
 
 **B 层判型结论（P4 教义 B1/B2/B3 分类，本族定型）**：**B2 重加密型为主 + LSPlant 惰性回填层**——密文静态恒在（未申报区），密钥运行时构造（.bss 指针表），每轮启动解密确定性 → 采集窗内多轮 sha256 一致性预期成立（stable_rounds 设计适配）；回填决策点 = ArtMethod.entry_point 写位（壳 RegisterNative/LSPlant hook 现场与内核写同构）。**无 B1 全局开关位**（不存在"已解密"标志可翻）；B3 现场派生不成立（密钥非运行时随机派生）。写配方目标候选：翻壳 .bss ART 句柄槽中 ArtMethod 指针 + entry_point → 令全量方法走"已调用"回填路径——Phase 2 工程输入。
 
-**诚实边界**：native_attach（attachBaseContext 阶段）已全通；**紧凑流消费链未走通**（AssetHooker Java 侧拦截 → 0x961b0 解密 → DexBuilder 合成 → OpenMemory）——该链需要更深 Java 假世界（StubApp 后续 Java 方法经 JNI 反调 native），属下一战役段桌面工程；解密器坐标与判型不依赖该链成立（静态测绘 + 自述日志双证）。
+**诚实边界**：native_attach（attachBaseContext 阶段）已全通；**紧凑流消费链第一段桌面走通（2026-12-25 后续轮）**——消费器 `0x8d9f0(JNIEnv*, x1, jbyteArray)` 定位（GetByteArrayElements/GetArrayLength 双 vtable 槽实证）：数组布局 = `[桩 dex][未申报区: 0x210 加密头 | 明文流 | 0x14 尾][4B BE32=桩长]`；解密 0x210 头（双 ASCII 钥原位解密，outlen 512）→ 输出 = 解密头 + 明文流原样 memcpy → **记录流现形**：`[len][分片]` 序列 = 原 dex 重排材料（"android.app.Application" 目标类名 + 35B dex 头片段 + map 段 + 索引段 + 数据段……）——解密器 0x961b0 经 so_emulator --load/--arg 黑盒直调全跑通（真实密文→明文落盘实证）。**未走通段**：记录流→DexBuilder 合成→OpenMemory 的 Java 侧链（StubApp 后续方法经 JNI 反调 native，需更深 Java 假世界）与 LSPlant 首调回填路径（配方目标位的直接实证）；按斧头裁决砍树深度止于此——格式全解码属对已伐倒之树做 CAT，不立项。
 
 **引擎修正同批入册**：so_emulator 三修 7cd3360（R_ABS64 数据重定位 S+A——libc++ 静态链接壳 vtable 拼接零处理根治，1826 条实证；logcat 桥——壳自述成仿真证据；--dump-mem 盘符切分）+ memio uid 兜底 441f81d（probe_pid 三用例入 tests/，WSL Alpine cargo test 全套件绿，selftest ALL GREEN）。
 
@@ -181,7 +181,7 @@ exuvia hunt --carrier <切片> --rc4 76565734239123535674 --rc4-stride 2 --rc4-s
 - **工单 v5 协议批 f88c479**（SKILL 1.15.0 同 commit）：`extraction.recipe` 动作序列进协议（active 必填/passive 恒 null；每动作六字段全必填零默认——name/locate[module+offset+指针链，不收裸 VA]/write.hex/expect 写前核对谓词/interval_ms/window_s）；mode 语义重写 active=B 层内核写触发（FART 进程内调用语义废除）；seed_plan 删除；B3 = 外循环欠账零协议表达；羽化闸门 v5 语义门（passive 带 recipe 拒/active 缺 recipe 拒/未要求 phys_write 拒）。
 - **phys_write 接线批 7902b9c**：Channel trait 增 write（写后回读对账 = 引擎行为常量）；profile write op 升 OpWrite+Write40V1（与读同构假设，真机轮钉死）；引擎 recipe 执行器（locate 指针链解引用→expect 重试→写→回读对账→recipe_write 事件）；recipe_exec 三用例（全链正例 + 闸门双负例）WSL 全绿——**模拟环境全链自走通**。
 - **fence 族知识批 4b8f0fe**（SKILL 1.15.1 同 commit）：§8 第三条族知识"抽取重建族·B2 写配方推导"入册——形态级方法论（形态双证/B2 判型语义/桌面推导三步/recipe 字段映射/自校验覆盖区生成侧拒绝），诚实标注真机验证未发生。
-- **剩余欠账（如实）**：tosks 实例的写配方本体（具体 locate/expect/write 值）未生成——它依赖紧凑流消费链走通（AssetHooker Java 侧拦截→0x961b0 解密→DexBuilder 合成）拿到回填决策位的实证坐标，属下一战役段桌面工程；首战实机校准 = 设备窗口重开时 active 工单真机验证（同时核 Write40V1 布局假设与毒标记复位假说）。
+- **剩余欠账（如实）**：tosks 实例的写配方本体（具体 locate/expect/write 值）未生成——流解密段已实证（密钥静态 ASCII 双钥 + 原位反馈解密），但配方目标位在 LSPlant 惰性回填层（ArtMethod entry_point 写位），其直接实证需首调回填路径走通或真机观察，桌面段止于解密链（斧头裁决：不再深挖）；首战实机校准 = 设备窗口重开时 active 工单真机验证（同时核 Write40V1 布局假设与毒标记复位假说）。
 
 ---
 
