@@ -24,7 +24,7 @@ mod imp {
         eprintln!("      采集功能迭代回路专用——通信链路留到采集器收定后测;run 动词的 E2EE 生产面不变");
         eprintln!("  exuvia-eclosion stop [--state-root <目录>] [--dir <状态目录>]    守护停止");
         eprintln!("  exuvia-eclosion status [--state-root <目录>] [--dir <状态目录>]  守护状态");
-        eprintln!("  exuvia-eclosion probe <env|art|drv|all> [--pkg <包名>] [--out <文件>]   第 1 段设备探针");
+        eprintln!("  exuvia-eclosion probe <env|art|drv|all|artmethod> [--pkg <包名>] [--out <文件>]   设备探针(artmethod 另需 --method-count N 或 --dex-begin hex)");
         exit(2);
     }
 

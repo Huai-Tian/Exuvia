@@ -4,6 +4,7 @@
 // 只读:对目标进程零写入、零注入、零附着。
 
 pub mod art;
+pub mod artmethod;
 pub mod drv;
 pub mod elf;
 pub mod memio;
@@ -15,11 +16,22 @@ pub fn dispatch(args: &[String]) {
     if args.is_empty() { usage(); }
     let mut pkg: Option<String> = None;
     let mut out: Option<String> = None;
+    let mut method_count: Option<u32> = None;
+    let mut dex_begin: Option<u64> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
             "--pkg" if i + 1 < args.len() => { pkg = Some(args[i + 1].clone()); i += 2; }
             "--out" if i + 1 < args.len() => { out = Some(args[i + 1].clone()); i += 2; }
+            "--method-count" if i + 1 < args.len() => {
+                method_count = args[i + 1].parse().ok(); i += 2;
+            }
+            "--dex-begin" if i + 1 < args.len() => {
+                let s = &args[i + 1];
+                dex_begin = s.strip_prefix("0x").or_else(|| Some(s.as_str()))
+                    .and_then(|h| u64::from_str_radix(h, 16).ok());
+                i += 2;
+            }
             _ => i += 1,
         }
     }
@@ -33,6 +45,10 @@ pub fn dispatch(args: &[String]) {
     match args[0].as_str() {
         "env" => env_probe(),
         "art" => { let p = pkg.unwrap_or_else(|| usage()); art::run(&p); }
+        "artmethod" => {
+            let p = pkg.unwrap_or_else(|| usage());
+            artmethod::run(&p, method_count, dex_begin);
+        }
         "drv" => drv::run(pkg.as_deref()),
         "all" => { let p = pkg.unwrap_or_else(|| usage()); env_probe(); art::run(&p); drv::run(Some(&p)); }
         _ => usage(),
@@ -40,7 +56,7 @@ pub fn dispatch(args: &[String]) {
 }
 
 fn usage() -> ! {
-    eprintln!("probe 子命令: env | art --pkg <包名> | drv [--pkg <包名>] | all --pkg <包名>(均可加 --out <文件>)");
+    eprintln!("probe 子命令: env | art --pkg <包名> | artmethod --pkg <包名> [--method-count N | --dex-begin hex] | drv [--pkg <包名>] | all --pkg <包名>(均可加 --out <文件>)");
     exit(2);
 }
 
