@@ -353,6 +353,7 @@ fn collect_real_daemon_interop() {
     assert!(eclosion_bin.exists(), "先跑 cargo test --workspace（需守护二进制在场）");
 
     let tmp = std::env::temp_dir().join(format!("collect-interop-{}", std::process::id()));
+    std::fs::remove_dir_all(&tmp).ok(); // pid 复用防撞:上轮 panic 未经清理的残留先清(2026-12-26 实证:"多个守护实例在场")
     std::fs::create_dir_all(&tmp).unwrap();
     let (dex, profile_p, apk_sha) = stage_fake_device(&tmp);
     let wo = make_workorder("wo-e2e-interop", &apk_sha);

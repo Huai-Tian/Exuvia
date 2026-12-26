@@ -63,8 +63,14 @@ impl State {
     fn write(&self, v: &serde_json::Value) -> Result<(), String> {
         let mut v = v.clone();
         v["pid"] = json!(std::process::id());
-        std::fs::write(&self.file, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?)
-            .map_err(|e| format!("状态写入失败: {e}"))
+        // 原子写:tmp + 同目录 rename(POSIX 原子替换)。std::fs::write 是
+        // truncate+write 两步——stop/status 读到写窗口内的空文件(EOF 竞态,
+        // 2026-12-26 collect_e2e 实证:"状态文件解析失败: EOF at column 0")
+        let tmp = self.file.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("状态写入失败: {e}"))?;
+        std::fs::rename(&tmp, &self.file)
+            .map_err(|e| format!("状态落名失败: {e}"))
     }
     fn cleanup(self) { std::fs::remove_dir_all(&self.dir).ok(); }
 }

@@ -118,7 +118,7 @@ pub fn handlers_len(buf: &[u8], tries: u16) -> Option<usize> {
 }
 
 /// 单个候选窗口的本地验证(idx 域 + flags 模式;零远端读)。
-fn window_looks_like(w: &[u8], layout: &ArtMethodLayout, method_count: u32) -> Option<(u32, u32, u64, u64, u32)> {
+fn window_looks_like(w: &[u8], layout: &ArtMethodLayout, method_count: u32, include_zero: bool) -> Option<(u32, u32, u64, u64, u32)> {
     if w.len() < layout.size { return None; }
     let rd_u32 = |o: usize| u32::from_le_bytes([w[o], w[o + 1], w[o + 2], w[o + 3]]);
     let rd_u64 = |o: usize| {
@@ -134,8 +134,10 @@ fn window_looks_like(w: &[u8], layout: &ArtMethodLayout, method_count: u32) -> O
     if (low & !FLAGS_LOW_KNOWN) != 0 || (high & !FLAGS_HIGH_KNOWN) != 0 { return None; }
     let data = rd_u64(layout.data_off);
     let ep = rd_u64(layout.ep_off);
-    // data_ 为 0 = 未物化(未被调用的方法)——不是本探针的目标,静默跳过(非候选)
-    if data == 0 { return None; }
+    // data_ 为 0 = 未物化(未被调用的方法)——默认静默跳过(非候选);
+    // --include-zero-data 模式放行(trampoline 判型实验:entry_point 指向解释桥
+    // 还是壳蹦床,一发定音 dr.<init> 缺员是瞬态物化还是原生蹦床)
+    if data == 0 && !include_zero { return None; }
     // declaring_class_:AOSP 各版本均居结构首字段(offset 0)——双锚采集
     // (idx 空间与桌面骨架池可能池重排错位,declaring+flags+idx 构成重对位指纹;
     // 2026-12-26 真机判例:y8.i 绑上 ins=1 无参体 → VerifyError 拒类)
@@ -154,15 +156,33 @@ pub struct Hit {
     pub declaring: u32,
 }
 
+/// method_body_reject 记录:ArtMethod 已过域验证(data_ 非 0 = 方法存在)但
+/// code_item 收割失败。携带全上下文(结构五元组 + data_/ep/addr + data_ 指向的
+/// 64B peek)——形态判型靠原始字节而非仅 stage 名(2026-12-26 交互后 3711
+/// stage=head 判例:data_ 指向的是标准 code_item 坏域 / 壳蹦床结构 / 擦除内存,
+/// 一发收割定音,免裸搜 dump)。
+pub struct RejectRec {
+    pub idx: u32,
+    pub stage: &'static str,
+    pub addr: u64,      // ArtMethod 窗口基址
+    pub data: u64,      // data_ 原值(指向收割失败处)
+    pub ep: u64,
+    pub declaring: u32,
+    pub flags: u32,
+    pub peek: Option<Vec<u8>>, // data_ 指向前 64B;页不可读(read 拒)时 None
+}
+
 /// 扫描核心(可测:读闭包注入)。返回 (命中表, 本地候选数, 远端验证失败数, 拒因表)。
+/// include_zero: data_==0 的域验证窗口也入表(code_item 空)——判型实验模式
+/// (常规收割恒 false,行为与旧版逐位一致)。
 /// 策略:每区一次整读回本地 → 步长 8 滑窗本地过滤 → data_ 远端读 code_item 头
 /// 自洽验证 → 全量采集。布局自证:命中簇密度与总数,由调用方判定。
-pub fn scan<F>(read: F, regions: &[(u64, u64)], layout: &ArtMethodLayout, method_count: u32) -> (Vec<Hit>, usize, usize, Vec<(u32, &'static str)>)
+pub fn scan<F>(read: F, regions: &[(u64, u64)], layout: &ArtMethodLayout, method_count: u32, include_zero: bool) -> (Vec<Hit>, usize, usize, Vec<RejectRec>)
 where F: Fn(u64, usize) -> Option<Vec<u8>> {
     let mut hits = Vec::new();
     let mut local_candidates = 0usize;
     let mut remote_rejects = 0usize;
-    let mut rejects: Vec<(u32, &'static str)> = Vec::new();
+    let mut rejects: Vec<RejectRec> = Vec::new();
     let mut pages_read = 0usize;
     let mut pages_skipped = 0usize;
     let read = &read; // 闭包引用化,三处调用共用(避免按值 move)
@@ -192,7 +212,14 @@ where F: Fn(u64, usize) -> Option<Vec<u8>> {
             let base = page_start;
             let mut off = 0usize;
             while off + layout.size <= buf.len() {
-                if let Some((idx, flags, data, ep, declaring)) = window_looks_like(&buf[off..off + layout.size], layout, method_count) {
+                if let Some((idx, flags, data, ep, declaring)) = window_looks_like(&buf[off..off + layout.size], layout, method_count, include_zero) {
+                    if data == 0 {
+                        // 判型实验:未物化方法只记指纹(idx+ep+flags),不产体、
+                        // 不计候选(pass_rate 语义不变)
+                        hits.push(Hit { addr: base + off as u64, idx, flags, data, ep, code_item: Vec::new(), declaring });
+                        off += layout.size; // 域验证过的窗口 = 真 ArtMethod,跳整个结构
+                        continue;
+                    }
                     local_candidates += 1;
                     // 远端验证:data_ 处 code_item 头自洽;收割读 handlers 余量后按
                     // encoded_catch_handler_list 精确解析定体长。逐段拒因记录
@@ -220,7 +247,10 @@ where F: Fn(u64, usize) -> Option<Vec<u8>> {
                         }
                         None => {
                             remote_rejects += 1;
-                            rejects.push((idx, stage));
+                            // 拒因记录带全上下文 + data_ 指向 64B peek(形态判型证据;
+                            // read 拒 = 页不可读,peek 同样失败 → None)
+                            rejects.push(RejectRec { idx, stage, addr: base + off as u64,
+                                data, ep, declaring, flags, peek: read(data, 64) });
                         }
                     }
                     off += layout.size; // 命中后跳过整个结构(数组紧密)
@@ -239,7 +269,7 @@ thread_local! {
     static DIAG: std::cell::RefCell<(usize, usize)> = const { std::cell::RefCell::new((0, 0)) };
 }
 
-pub fn run(pkg: &str, method_count: Option<u32>, dex_begin: Option<u64>) {
+pub fn run(pkg: &str, method_count: Option<u32>, dex_begin: Option<u64>, include_zero: bool) {
     let pids = find_pid_by_pkg(pkg);
     if pids.is_empty() {
         emit(&[("k", js("artmethod_error")), ("detail", js("package not running")), ("pkg", js(pkg))]);
@@ -282,10 +312,14 @@ pub fn run(pkg: &str, method_count: Option<u32>, dex_begin: Option<u64>) {
     };
     emit(&[("k", js("artmethod_domain")), ("method_count", jn(mcount as u64))]);
 
-    // ③ LinearAlloc 全区(maps 命名发现,零硬编码地址)
+    // ③ LinearAlloc 全区(maps 命名发现,零硬编码地址)。
+    // 匹配 "LinearAlloc]" 结尾——涵盖 [anon:dalvik-LinearAlloc] 与
+    // [anon:dalvik-Pre-zygote-LinearAlloc] 两族(2026-12-26 判型实验判例:
+    // 旧过滤仅命中 dalvik- 前缀 4 区,壳自加载类的 ArtMethod 落在
+    // Pre-zygote 变体区,dr/yg/xg 的 ctor 整体缺席收割面)
     let maps = read_maps(pid);
     let regions: Vec<(u64, u64)> = maps.iter()
-        .filter(|m| m.path.ends_with("dalvik-LinearAlloc]") && m.perm.starts_with('r'))
+        .filter(|m| m.path.ends_with("LinearAlloc]") && m.perm.starts_with('r'))
         .map(|m| (m.start, m.end))
         .collect();
     emit(&[("k", js("artmethod_regions")), ("count", jn(regions.len())),
@@ -299,18 +333,20 @@ pub fn run(pkg: &str, method_count: Option<u32>, dex_begin: Option<u64>) {
     let reader = Reader::new(pid);
     let (hits, local_cand, remote_rej, rejects) = scan(
         |a, l| reader.read(a, l),
-        &regions, &layout, mcount,
+        &regions, &layout, mcount, include_zero,
     );
     // 布局自证:真实 ArtMethod 应大量命中;表错 = 本地候选全灭或远端拒绝率畸形
     let (pages_read, pages_skipped) = DIAG.with(|d| *d.borrow());
     emit(&[("k", js("artmethod_pages")), ("read", jn(pages_read as u64)),
            ("skipped", jn(pages_skipped as u64))]);
-    let pass_rate = if local_cand > 0 { hits.len() as f64 / local_cand as f64 } else { 0.0 };
+    let n_bodied = hits.iter().filter(|h| !h.code_item.is_empty()).count();
+    let pass_rate = if local_cand > 0 { n_bodied as f64 / local_cand as f64 } else { 0.0 };
     // 双判据门(2026-12-26 真机判例:同设备同表不同进程 pass_rate 在 0.48-0.51
     // 间波动,单一 0.5 门线把正表误拒):错表实测产出几个~几十个伪命中,真表
     // 命中数千——hits 绝对量是更稳的判据,pass_rate 作补充
-    let layout_ok = !hits.is_empty() && (pass_rate > 0.5 || hits.len() > 1000);
+    let layout_ok = n_bodied > 0 && (pass_rate > 0.5 || n_bodied > 1000);
     emit(&[("k", js("artmethod_scan")), ("hits", jn(hits.len())),
+           ("bodied", jn(n_bodied as u64)),
            ("local_candidates", jn(local_cand)), ("remote_rejects", jn(remote_rej)),
            ("pass_rate", js(&format!("{pass_rate:.3}")))]);
     if !layout_ok {
@@ -322,7 +358,8 @@ pub fn run(pkg: &str, method_count: Option<u32>, dex_begin: Option<u64>) {
     // ⑤ 产物:方法体库 JSONL —— 全量发射(含同 idx dup,带 dup 序号:
     // 壳双 classloader 同类双份 ArtMethod 时首个未必真,桌面侧绑定门仲裁);
     // 拒因事件流(method_body_reject)区分"未物化"(无事件)与"物化后头坏"
-    // (read/head/cap/handlers 拒因——run-then-wipe 判型依据)。
+    // (read/head/cap/handlers 拒因——run-then-wipe 判型依据),携带全上下文
+    // (addr/data/ep/declaring/flags + data_ 指向 64B peek——形态判型证据)。
     // 携带 declaring/flags/insns_size 指纹供桌面侧签名对位。
     let mut dup_counts: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
     let mut dup_total = 0usize;
@@ -331,6 +368,16 @@ pub fn run(pkg: &str, method_count: Option<u32>, dex_begin: Option<u64>) {
         let d = dup_counts.entry(h.idx).or_insert(0);
         if *d > 0 { dup_total += 1; }
         distinct.insert(h.idx);
+        if h.code_item.is_empty() {
+            // 判型实验事件:未物化方法的 entry_point/flags/declaring 指纹
+            // (桌面侧比对 ep ∈ {解释桥全局值} vs 壳蹦床地址——trampoline 判型)
+            emit(&[("k", js("method_zero")), ("idx", jn(h.idx as u64)),
+                   ("dup", jn(*d as u64)),
+                   ("declaring", jn(h.declaring as u64)), ("flags", jh(h.flags as u64)),
+                   ("ep", jh(h.ep))]);
+            *d += 1;
+            continue;
+        }
         let insns = u32::from_le_bytes([h.code_item[12], h.code_item[13], h.code_item[14], h.code_item[15]]);
         let hex: String = h.code_item.iter().map(|b| format!("{b:02x}")).collect();
         emit(&[("k", js("method_body")), ("idx", jn(h.idx as u64)),
@@ -340,9 +387,18 @@ pub fn run(pkg: &str, method_count: Option<u32>, dex_begin: Option<u64>) {
                ("code_item", js(&hex))]);
         *d += 1;
     }
-    for (idx, stage) in &rejects {
-        emit(&[("k", js("method_body_reject")), ("idx", jn(*idx as u64)),
-               ("stage", js(stage))]);
+    for r in &rejects {
+        let mut ev: Vec<(&str, String)> = vec![
+            ("k", js("method_body_reject")), ("idx", jn(r.idx as u64)),
+            ("stage", js(r.stage)), ("addr", jh(r.addr)),
+            ("data", jh(r.data)), ("ep", jh(r.ep)),
+            ("declaring", jn(r.declaring as u64)), ("flags", jh(r.flags as u64)),
+        ];
+        if let Some(p) = &r.peek {
+            let hex: String = p.iter().map(|b| format!("{b:02x}")).collect();
+            ev.push(("peek", js(&hex)));
+        }
+        emit(&ev);
     }
     let mut uniq_eps: Vec<u64> = hits.iter().map(|h| h.ep).collect();
     uniq_eps.sort_unstable();

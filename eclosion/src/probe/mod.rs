@@ -5,6 +5,7 @@
 
 pub mod art;
 pub mod artmethod;
+pub mod dexscan;
 pub mod drv;
 pub mod elf;
 pub mod memio;
@@ -18,6 +19,9 @@ pub fn dispatch(args: &[String]) {
     let mut out: Option<String> = None;
     let mut method_count: Option<u32> = None;
     let mut dex_begin: Option<u64> = None;
+    let mut include_zero = false;
+    let mut dex_min_size: usize = 16384;
+    let mut dex_all = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -32,6 +36,11 @@ pub fn dispatch(args: &[String]) {
                     .and_then(|h| u64::from_str_radix(h, 16).ok());
                 i += 2;
             }
+            "--include-zero-data" => { include_zero = true; i += 1; }
+            "--min-size" if i + 1 < args.len() => {
+                dex_min_size = args[i + 1].parse().unwrap_or(dex_min_size); i += 2;
+            }
+            "--all" => { dex_all = true; i += 1; }
             _ => i += 1,
         }
     }
@@ -47,7 +56,11 @@ pub fn dispatch(args: &[String]) {
         "art" => { let p = pkg.unwrap_or_else(|| usage()); art::run(&p); }
         "artmethod" => {
             let p = pkg.unwrap_or_else(|| usage());
-            artmethod::run(&p, method_count, dex_begin);
+            artmethod::run(&p, method_count, dex_begin, include_zero);
+        }
+        "dexscan" => {
+            let p = pkg.unwrap_or_else(|| usage());
+            dexscan::run(&p, dex_min_size, dex_all);
         }
         "drv" => drv::run(pkg.as_deref()),
         "all" => { let p = pkg.unwrap_or_else(|| usage()); env_probe(); art::run(&p); drv::run(Some(&p)); }
@@ -56,7 +69,7 @@ pub fn dispatch(args: &[String]) {
 }
 
 fn usage() -> ! {
-    eprintln!("probe 子命令: env | art --pkg <包名> | artmethod --pkg <包名> [--method-count N | --dex-begin hex] | drv [--pkg <包名>] | all --pkg <包名>(均可加 --out <文件>)");
+    eprintln!("probe 子命令: env | art --pkg <包名> | artmethod --pkg <包名> [--method-count N | --dex-begin hex] [--include-zero-data] | dexscan --pkg <包名> [--min-size N] [--all] | drv [--pkg <包名>] | all --pkg <包名>(均可加 --out <文件>)");
     exit(2);
 }
 
