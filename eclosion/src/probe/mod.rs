@@ -14,6 +14,22 @@ pub mod memread;
 use crate::{emit, jn, js};
 use std::process::exit;
 
+/// 解析长度参数:支持十进制、0x 十六进制,以及 K/M/G 后缀(1024 进制)。
+/// 与 --addr 的 hex 解析保持一致,避免传 0x.. 时静默归零(--len 旧 bug)。
+fn parse_len(s: &str) -> usize {
+    let s = s.trim();
+    if let Some(h) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        return usize::from_str_radix(h, 16).unwrap_or(0);
+    }
+    let (num, mul): (&str, usize) = match s.as_bytes().last() {
+        Some(b'K') | Some(b'k') => (&s[..s.len() - 1], 1024),
+        Some(b'M') | Some(b'm') => (&s[..s.len() - 1], 1024 * 1024),
+        Some(b'G') | Some(b'g') => (&s[..s.len() - 1], 1024 * 1024 * 1024),
+        _ => (s, 1),
+    };
+    num.parse::<usize>().map(|n| n.saturating_mul(mul)).unwrap_or(0)
+}
+
 pub fn dispatch(args: &[String]) {
     if args.is_empty() { usage(); }
     let mut pkg: Option<String> = None;
@@ -42,7 +58,9 @@ pub fn dispatch(args: &[String]) {
             }
             "--include-zero-data" => { include_zero = true; i += 1; }
             "--min-size" if i + 1 < args.len() => {
-                dex_min_size = args[i + 1].parse().unwrap_or(dex_min_size); i += 2;
+                dex_min_size = parse_len(&args[i + 1]);
+                if dex_min_size == 0 { dex_min_size = 16384; }
+                i += 2;
             }
             "--all" => { dex_all = true; i += 1; }
             "--addr" if i + 1 < args.len() => {
@@ -52,7 +70,7 @@ pub fn dispatch(args: &[String]) {
                 i += 2;
             }
             "--len" if i + 1 < args.len() => {
-                mem_len = args[i + 1].parse().unwrap_or(0); i += 2;
+                mem_len = parse_len(&args[i + 1]); i += 2;
             }
             "--raw" if i + 1 < args.len() => { mem_raw = Some(args[i + 1].clone()); i += 2; }
             _ => i += 1,
