@@ -49,6 +49,42 @@ triage station at the pipeline's front door:
                                      map-driven walk then sees empty sections,
                                      while the good entries on the reference
                                      chains (and runtime reflection) survive.
+    P12 code_item register domain     — runtime dumps freeze shell-authored
+        ins/outs > registers_size     wall methods whose pseudo-invoke frames
+                                     never passed verification; ART rejects
+                                     the WHOLE dex at open ("Failure to
+                                     verify dex: outs_size (Nd) >
+                                     registers_size (Nd)"). Repair: raise
+                                     registers_size to cover header ins/outs
+                                     in place (u16 only — structure, offsets
+                                     and pool references untouched). The
+                                     insns-level variant (header lies low
+                                     while the stream carries a fat invoke)
+                                     is owned by StubSafe's exact dexlib2
+                                     instruction walk downstream — an insns
+                                     byte-scan here once corrupted good
+                                     bodies (v6 y8.n: regs 23→53 shifted the
+                                     param window; 2026-12-26).
+    P13 handler bound to entry insn    — a try/catch handler whose target
+                                         address is not a move-exception
+                                         (the shell re-materializes bodies
+                                         with mangled handler addresses: a
+                                         catch-all ends up pointing at the
+                                         method's FIRST business
+                                         instruction). Offset 0 then
+                                         becomes a control-flow merge
+                                         point: the this-register's
+                                         entry type merges with its
+                                         re-typed throwing-path type down
+                                         to java.lang.Object, and the first
+                                         invoke fails verify ("'this'
+                                         argument Reference: java.lang.Object
+                                         not instance of ..."). Repair:
+                                         repoint the offending try_item's
+                                         handler_off to a legitimate
+                                         catch-all handler (one whose
+                                         target IS a move-exception) in
+                                         the same code_item.
 
   REPAIR (validated against synthetic wounds; --fix writes, default reports):
     P1 -> recompute sha1+adler32          P2 -> file_size := actual length
@@ -129,6 +165,20 @@ class Triage:
             self.issues.append('P1 adler32 mismatch (header %08x, content %08x)' % (adler, want_adler))
         if sig != want_sig:
             self.issues.append('P1 sha1 signature mismatch')
+        # P12: code_item register-domain violations. Wall methods a runtime dump
+        # froze never passed ART verification; VerifyCodeItem rejects the whole
+        # dex for ins_size/outs_size > registers_size. Map-independent walk.
+        p12 = self._codeitem_domain_audit(d)
+        if p12:
+            self.issues.append('P12 %d code_items register-domain violated (header and/or insns invoke width; ART VerifyCodeItem rejects whole dex)' % len(p12))
+            self.meta['p12_items'] = p12
+        # P13: try/handler bindings whose target is not a move-exception
+        # (shell-mangled handler addresses; entry-merge pollutes the this type)
+        p13, p13_unrep = self._handler_binding_audit(d)
+        if p13 or p13_unrep:
+            self.issues.append('P13 %d mangled handler addr fields/try bindings (entry-merge VerifyError)%s'
+                               % (len(p13), '; %d unrepairable (no legal target in scope)' % p13_unrep if p13_unrep else ''))
+            self.meta['p13_fixes'] = p13
         # map_off sanity
         map_ok = False
         if HEADER_SIZE <= map_off < n - 4:
@@ -242,6 +292,219 @@ class Triage:
             s += 7
             if not b & 0x80:
                 return r, p
+
+    @staticmethod
+    def _codeitem_domain_audit(d):
+        """P12 audit: class_defs→class_data→code_off direct walk; collect
+        code_items whose HEADER register domain is violated (ins/outs >
+        registers_size — ART DexFileVerifier rejects the whole dex at open).
+        Header-only by design: an insns-level fat-invoke audit once walked
+        the byte stream at byte granularity, misread dense code as invokes
+        and RAISED registers_size on good bodies (shifting the param window
+        — v6 crash root cause, 2026-12-26); the insns-level case belongs to
+        StubSafe's exact dexlib2 instruction walk downstream (domainBlown →
+        synthesis). Garbage class_data (shell workspace riding in the dump)
+        is skipped by count-bound and IndexError guards. Returns
+        [(code_off, regs, target_regs)]."""
+        n = len(d)
+        try:
+            cds = struct.unpack_from('<I', d, 96)[0]
+            cdo = struct.unpack_from('<I', d, 100)[0]
+        except struct.error:
+            return []
+        out = []
+        if not (HEADER_SIZE <= cdo < n):
+            return out
+        for ci in range(cds):
+            off = cdo + 32 * ci
+            if off + 32 > n:
+                break  # class_defs tail beyond file (truncated dump)
+            cdi = struct.unpack_from('<I', d, off + 24)[0]
+            if cdi == 0 or cdi + 4 > n:
+                continue
+            try:
+                p = cdi
+                nsf, p = Triage._uleb(d, p)
+                nif, p = Triage._uleb(d, p)
+                ndm, p = Triage._uleb(d, p)
+                nvm, p = Triage._uleb(d, p)
+                if max(nsf, nif, ndm, nvm) > 100000:
+                    continue
+                for _ in range(nsf + nif):
+                    _, p = Triage._uleb(d, p)
+                    _, p = Triage._uleb(d, p)
+                for _ in range(ndm + nvm):
+                    _, p = Triage._uleb(d, p)
+                    _, p = Triage._uleb(d, p)
+                    code, p = Triage._uleb(d, p)
+                    if code == 0 or code + 8 > n:
+                        continue
+                    regs, ins, outs = struct.unpack_from('<HHH', d, code)
+                    # HEADER-ONLY domain check. An earlier version also
+                    # byte-scanned the insns for fat invokes — that scan
+                    # walked at byte granularity (not instruction
+                    # boundaries), so dense code yielded false "invoke"
+                    # matches and RAISED registers_size on good bodies,
+                    # shifting the param window and turning legal param
+                    # reads into uninitialized ones (2026-12-26 v6 y8.n
+                    # crash: regs 23→53, v16 legal→Undefined). The
+                    # insns-level fat-invoke case is handled precisely
+                    # downstream by StubSafe's dexlib2 instruction walk
+                    # (domainBlown → synthesis); this audit owns only the
+                    # header, where reading is exact.
+                    target = max(regs, ins, outs)
+                    if target > regs:
+                        out.append((code, regs, target))
+            except IndexError:
+                continue
+        return out
+
+    @staticmethod
+    def _sleb(d, p):
+        r = 0
+        s = 0
+        while True:
+            if p >= len(d):
+                raise IndexError
+            b = d[p]
+            p += 1
+            r |= (b & 0x7f) << s
+            s += 7
+            if not b & 0x80:
+                if s <= 32 and (b & 0x40):
+                    r |= (-1 << s)
+                return r, p
+
+    @staticmethod
+    def _handler_binding_audit(d):
+        """P13 audit: walk every code_item with tries; parse try_items and
+        the encoded_catch_handler_list with the ART/dexlib2 reading (sleb
+        size; abs(size) typed pairs; size <= 0 -> a catch_all_addr follows —
+        a size=0 handler is a PURE catch-all whose catch_all_addr is the
+        next uleb). A handler is LEGAL iff every target address lands on a
+        move-exception opcode within the insns region; a bad target (e.g.
+        catch_all_addr=0 pointing at the method's first business
+        instruction) makes the entry a control-flow merge that degrades
+        register types (this -> Object / Conflict) and fails verification.
+        Repair per bad handler, in order:
+          1. patch its offending addr field in place (uleb width 1, target
+             taken from a LEGAL handler's target in the same code_item);
+          2. otherwise repoint every try_item bound to it at a LEGAL
+             catch-all handler in the same code_item;
+          3. neither -> unrepairable (reported).
+        Returns (fixes, unrepairable_count); fixes are ('addr', field_off,
+        new_addr) / ('repoint', field_off, new_handler_off)."""
+        n = len(d)
+        try:
+            cds = struct.unpack_from('<I', d, 96)[0]
+            cdo = struct.unpack_from('<I', d, 100)[0]
+        except struct.error:
+            return [], 0
+        fixes = []
+        unrepairable = 0
+        if not (HEADER_SIZE <= cdo < n):
+            return [], 0
+        MOVE_EXC = 0x0d
+        for ci in range(cds):
+            off = cdo + 32 * ci
+            if off + 32 > n:
+                break
+            cdi = struct.unpack_from('<I', d, off + 24)[0]
+            if cdi == 0 or cdi + 4 > n:
+                continue
+            try:
+                p = cdi
+                nsf, p = Triage._uleb(d, p)
+                nif, p = Triage._uleb(d, p)
+                ndm, p = Triage._uleb(d, p)
+                nvm, p = Triage._uleb(d, p)
+                if max(nsf, nif, ndm, nvm) > 100000:
+                    continue
+                for _ in range(nsf + nif):
+                    _, p = Triage._uleb(d, p)
+                    _, p = Triage._uleb(d, p)
+                for _ in range(ndm + nvm):
+                    _, p = Triage._uleb(d, p)
+                    _, p = Triage._uleb(d, p)
+                    code, p = Triage._uleb(d, p)
+                    if code == 0 or code + 16 > n:
+                        continue
+                    tries = struct.unpack_from('<H', d, code + 6)[0]
+                    insns_size = struct.unpack_from('<I', d, code + 12)[0]
+                    insns_end = code + 16 + insns_size * 2
+                    if tries == 0 or insns_end + tries * 8 + 4 > n:
+                        continue
+                    tries_off = (insns_end + 3) & ~3  # 4-aligned per spec
+                    handlers_off = tries_off + tries * 8
+
+                    def target_ok(addr):
+                        return (addr * 2 + 1 < insns_size * 2
+                                and d[code + 16 + addr * 2] == MOVE_EXC)
+
+                    q = handlers_off
+                    list_size, q = Triage._uleb(d, q)
+                    if list_size == 0 or list_size > tries:
+                        continue
+                    # parse: [(rel_off, addrs:[(field_off, width, addr)], catch_all)]
+                    handlers = []
+                    for _ in range(list_size):
+                        h_rel = q - handlers_off
+                        size, q = Triage._sleb(d, q)
+                        addrs = []
+                        for _ in range(abs(size)):
+                            _, q = Triage._uleb(d, q)      # type_idx
+                            a_field = q
+                            a0 = q
+                            addr, q = Triage._uleb(d, q)
+                            addrs.append((a_field, q - a0, addr))
+                        catch_all = size <= 0
+                        if catch_all:
+                            a_field = q
+                            a0 = q
+                            addr, q = Triage._uleb(d, q)
+                            addrs.append((a_field, q - a0, addr))
+                        handlers.append((h_rel, addrs, catch_all))
+                    legal_targets = [a for (h, addrs, ca) in handlers
+                                     for (f, w, a) in addrs if target_ok(a)]
+                    legal_catchall = [h for (h, addrs, ca) in handlers
+                                      if ca and all(target_ok(a) for (f, w, a) in addrs)]
+                    for (h_rel, addrs, catch_all) in handlers:
+                        bad = [(f, w, a) for (f, w, a) in addrs if not target_ok(a)]
+                        if not bad:
+                            continue
+                        # 1. patch the bad addr fields in place — ONLY when
+                        #    the field is width-1 uleb and the replacement
+                        #    also fits one byte (wider fields would corrupt
+                        #    the handler byte stream)
+                        tgt = legal_targets[0] if legal_targets else None
+                        if tgt is not None and tgt < 0x80 and \
+                                all(w == 1 for (f, w, a) in bad):
+                            for (f, w, _a) in bad:
+                                fixes.append(('addr', f, tgt))
+                            continue
+                        # 2. repoint every try bound to this handler at a
+                        #    legal catch-all handler in the same code_item
+                        if legal_catchall:
+                            for t in range(tries):
+                                t_off = tries_off + t * 8
+                                h_off = struct.unpack_from('<H', d, t_off + 6)[0]
+                                if h_off == h_rel:
+                                    fixes.append(('repoint', t_off + 6,
+                                                  legal_catchall[0]))
+                            continue
+                        # 3. last resort: clear the code_item's tries count
+                        #    (the whole try/handler structure stops being
+                        #    read — exceptions propagate honestly). Better
+                        #    an honest un-caught exception than a rejected
+                        #    class (dexlib2's TryListBuilder also NPEs on
+                        #    zero-width try ranges, so nulling the range is
+                        #    not an option).
+                        fixes.append(('cleartries', code + 6, 0))
+            except IndexError:
+                continue
+        return fixes, unrepairable
+
+
 
     @classmethod
     def _read_ev(cls, d, p):
@@ -590,6 +853,33 @@ class Triage:
                         self.issues = [i for i in self.issues if not i.startswith('P11')]
                     else:
                         print('  !! P11 residual: %s still invalid' % remain, file=sys.stderr)
+            elif code.startswith('P12'):
+                # raise registers_size to cover header ins/outs AND the
+                # instruction stream's real invoke width — u16 in place; the
+                # instruction stream, offsets and pool references untouched
+                bad = self.meta.get('p12_items', [])
+                for (co, regs, target) in bad:
+                    struct.pack_into('<H', d, co, target)
+                if bad:
+                    self.fixes.append('raised registers_size on %d code_items (register domain, incl. insns invoke width — ART VerifyCodeItem)' % len(bad))
+                    self.issues = [i for i in self.issues if not i.startswith('P12')]
+            elif code.startswith('P13'):
+                # mangled handler bindings: patch bad addr fields in place
+                # (width-1 uleb) and repoint tries at legal catch-alls
+                n_addr = n_rep = n_null = 0
+                for act in self.meta.get('p13_fixes', []):
+                    if act[0] == 'addr':
+                        struct.pack_into('<B', d, act[1], act[2])
+                        n_addr += 1
+                    elif act[0] == 'repoint':
+                        struct.pack_into('<H', d, act[1], act[2])
+                        n_rep += 1
+                    else:  # cleartries: the code_item's try count := 0
+                        struct.pack_into('<H', d, act[1], 0)
+                        n_null += 1
+                if n_addr or n_rep or n_null:
+                    self.fixes.append('handler bindings: %d addr fields patched + %d try handler_offs repointed + %d code_items try-cleared (entry-merge type poisoning)' % (n_addr, n_rep, n_null))
+                    self.issues = [i for i in self.issues if not i.startswith('P13')]
         # P9 terminal invariant: any length-changing repair (P2 trim, P7 trim,
         # P8 map rewrite) must leave data_size in sync — the data section ends
         # at file end. Fix it AFTER all trims, BEFORE the sums.

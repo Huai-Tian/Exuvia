@@ -584,6 +584,7 @@ OS 沙箱按平台分文件实现（单一接口 `run_sandboxed(code, args)`）�
 - **已落地（v0.1 内追加）**：洋葱二次分析（`analyze --dex`）、轨道 C 桌面化第一级（`hunt` L2 参数空间搜索器，含变体 RC4 参数）
 - **已落地（修复战役 + 产品化，2026-10）**：修复工具链（trackb/ 内嵌十一件：repair_all/dexdoctor/dexclean/deweave/repair/axmltool/sign2 + 空壳填体四件 hollowfill/jnitrace/trace2smali/so_emulator）+ 五重验收门 + `exuvia repair` 子命令（SKILL §7，--dump 多来源 / StubSafe 契约兜底）——**12 轮真机反馈闭环，v12 双产物真机成功**
 - **已落地（第二战 dex2c，2026-10）**：dex2c 翻译族全链桌面工具链——dexcontainer（尾容器重建）/ jnitrace（--init/--seed-dex/--arms）/ so_emulator emutls TLS 物化 / trace2smali（--sigs-dex，ART 校验三规则）/ verify_all V4 多 dex 并集；闭环 APK 真机确认；SKILL §8 族 2 入册
+- **进行中（P5 ArtMethod 收割战役，2026-12-26）**：无原包生产路径（dump 无有效信息时从运行进程收割方法体重建 donor）——P5-1 收割探针毕业（probe artmethod：特征扫描零指针链 + per-(arch,api) 布局表自证门 + data_ 指针 code_item 自洽收割，4927 体真机实证，SKILL 1.16.3）；P5-2 donor 重建器全链入册（bodies_to_donor 三重绑定门 + dexdoctor P12/P13 两项新病理 + StubSafe 引用审计/寄存器计划/平台 jar oracle 三件 + 探针拒因流/dup 全量发射/双判据自证门 + 冻结收割 SIGSTOP + autoheal 装机验证自动回流，SKILL 1.16.4）。九轮真机迭代战果：全类 dexopt verify 通过 + 5304 真体绑定 + 执行深入 MainActivity.onCreate 链；**未毕业**——残余崩溃候选全部指向 trampoline ctor 族（direct 方法 data_ 恒 0 壳走 entry_point 原生蹦床，内存侧不可达 = 采集契约真实边界，诚实入档非工具缺口）
 - **其后**：轨道 B 工程化（qiling 适配 JNI 环境）、轨道 C 桌面化第二级（L3 桌面 mini-loader：Unicorn 模拟 linker + JNIEnv 桩）、L2/L3 主交付物化、多 Android 版本适配、evasion、指纹 diff 工具化、更多壳样本回归（修复管线的零样本泛化）、容器解密（低优先级增强）
 - **永久不做**：MCP（社区 contrib）、经验传递机制（哲学级取消）、指纹库自动增长（显式配置 only）、`--baseline` 产品接口、真机/模拟器进验收链（桌面化拍板，2026-10——真机只做最终确认）
 

@@ -4,7 +4,7 @@
 //   ① 正例:正确布局表命中全量方法体
 //   ② 布局自证门:错表(0x28 老布局)零命中 → 大声拒绝不猜
 //   ③ 域验证门:method_count 不含真实 idx → 拒之门外(域锚语义)
-use eclosion::probe::artmethod::{code_item_size, scan, ArtMethodLayout};
+use eclosion::probe::artmethod::{code_item_size, handlers_len, scan, ArtMethodLayout};
 
 /// 合成一个方法体(code_item):regs=10 ins=2 outs=6 tries=0 + 4 条 insns(带方法变体字)。
 fn ci_bytes(m: u32) -> Vec<u8> {
@@ -21,15 +21,38 @@ fn ci_bytes(m: u32) -> Vec<u8> {
     out
 }
 
-/// 合成世界:LA 区(4 方法 ArtMethod 数组,Android 15 arm64 精简布局 0x20)
-/// + code_item 物化区(0xAA000000 起)。返回 (LA 长度, 世界读闭包)。
+/// 合成带 try/handler 的方法体(回归锚:2026-12-26 StubSafe 重序列化
+/// IndexOutOfBounds 判例——固定 4B 上界曾截断多 catch 体;收割须精确解析 handler 链)。
+fn ci_bytes_try(m: u32) -> Vec<u8> {
+    let insns = vec![0x1234u16, 0x5678, 0x000e, m as u16];
+    let mut out: Vec<u8> = Vec::new();
+    for w in [10u16, 2, 6, 1] { // regs=10 ins=2 outs=6 tries=1
+        out.extend_from_slice(&w.to_le_bytes());
+    }
+    out.extend_from_slice(&0u32.to_le_bytes()); // debug_info_off
+    out.extend_from_slice(&(insns.len() as u32).to_le_bytes());
+    for w in &insns {
+        out.extend_from_slice(&w.to_le_bytes());
+    }
+    // insns 后 24B 已 4 对齐;try_item(start=0, insn_count=4, handler_off=0)
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    // encoded_catch_handler_list:list=1;size=2;(type 5,addr 8),(type 7,addr 12)
+    out.extend_from_slice(&[0x01, 0x02, 0x05, 0x08, 0x07, 0x0c]);
+    out
+}
+
+/// 合成世界:LA 区(5 方法 ArtMethod 数组——第 5 个带 try/handler 体,
+/// Android 15 arm64 精简布局 0x20)+ code_item 物化区(0xAA000000 起)。
+/// 返回 (LA 长度, 世界读闭包)。
 fn stage_world() -> (usize, impl Fn(u64, usize) -> Option<Vec<u8>>) {
     const LA_BASE: u64 = 0x72C0_0000_0000;
     const CI_BASE: u64 = 0xAA00_0000;
     let mut ci_world: Vec<u8> = vec![0u8; 0x1000];
     let mut la: Vec<u8> = Vec::new();
-    for m in 0..4u32 {
-        let ci = ci_bytes(m);
+    for m in 0..5u32 {
+        let ci = if m == 4 { ci_bytes_try(m) } else { ci_bytes(m) };
         let s = 0x100 * m as usize;
         ci_world[s..s + ci.len()].copy_from_slice(&ci);
         let idx = 3606u32 + m;
@@ -61,31 +84,38 @@ fn artmethod_scan_finds_all_bodies_and_layout_gate() {
     let layout = ArtMethodLayout { size: 0x20, idx_off: 0x08, flags_off: 0x04, data_off: 0x10, ep_off: 0x18 };
     let mcount = 12794u32;
 
-    // ① 正例:4 方法全中,code_item 逐个验证
-    let (hits, cand, rej) = scan(&read, &regions, &layout, mcount);
-    assert_eq!(hits.len(), 4, "全部 4 方法命中");
-    assert_eq!(cand, 4);
+    // ① 正例:5 方法全中(含 try/handler 体)
+    let (hits, cand, rej, rejects) = scan(&read, &regions, &layout, mcount);
+    assert_eq!(hits.len(), 5, "全部 5 方法命中");
+    assert_eq!(cand, 5);
     assert_eq!(rej, 0);
-    assert_eq!(hits.iter().map(|h| h.idx).collect::<Vec<_>>(), vec![3606u32, 3607, 3608, 3609]);
+    assert!(rejects.is_empty());
+    assert_eq!(hits.iter().map(|h| h.idx).collect::<Vec<_>>(), vec![3606u32, 3607, 3608, 3609, 3610]);
     for h in &hits {
         assert_eq!(h.ep, 0x73C9_A696_C0, "entry_point 原值保留");
+    }
+    // 无 try 体自洽(handlers 起点 == 全长);try 体另验
+    for h in &hits[..4] {
         assert_eq!(code_item_size(&h.code_item), Some(h.code_item.len()), "code_item 自洽");
     }
+    // 回归锚:try/handler 体完整收割(24 头+insns + 8 try_item + 6B handler 链)
+    let try_hit = hits.iter().find(|h| h.idx == 3610).unwrap();
+    assert_eq!(try_hit.code_item.len(), 38, "try 体收割含完整 handler 链(无截断)");
 
     // ② 错布局锚(scan = 机械件,信任判据在 run() 自证门):错表滑窗产出伪窗口
     // (实测:idx 字段被 data_/ep 字节流污染——伪 idx 恰好域内的垃圾值),
     // 锚定"机械层不拒绝伪窗口"+"正表产出严格更多真体"——信任由设备侧密度门承担
     let bad = ArtMethodLayout { size: 0x28, idx_off: 0x0c, flags_off: 0x04, data_off: 0x20, ep_off: 0x1c };
-    let (hits2, _, _) = scan(&read, &regions, &bad, mcount);
+    let (hits2, _, _, _) = scan(&read, &regions, &bad, mcount);
     assert!(hits2.len() < hits.len(), "错布局命中({})必须少于正布局({})", hits2.len(), hits.len());
 
     // ③ 域验证门:mcount=3608 → 仅 idx<3608 的方法过门(3606/3607 两根)
-    let (hits3, _, _) = scan(&read, &regions, &layout, 3608);
+    let (hits3, _, _, _) = scan(&read, &regions, &layout, 3608);
     assert_eq!(hits3.len(), 2, "域内恰好 2 方法(3606/3607)");
     assert!(hits3.iter().all(|h| h.idx < 3608), "域外 idx 被拒");
 }
 
-/// code_item 尺寸计算单测:头自洽逻辑(tries 对齐 + handlers 保守上界)。
+/// code_item 尺寸计算单测:头自洽逻辑(到 handlers 起点;handlers 实长由 handlers_len)。
 #[test]
 fn code_item_size_math() {
     let mk = |regs: u16, ins: u16, outs: u16, tries: u16, isz: u32| -> Vec<u8> {
@@ -98,11 +128,30 @@ fn code_item_size_math() {
         out
     };
     assert_eq!(code_item_size(&mk(10, 2, 6, 0, 4)), Some(16 + 8));
-    // tries=2: insns 16+8=24(已 4 对齐) → +2*8 + 4 = 52
-    assert_eq!(code_item_size(&mk(10, 2, 6, 2, 4)), Some(24 + 16 + 4));
-    assert_eq!(code_item_size(&mk(4, 1, 2, 1, 2)), Some(16 + 4 + 8 + 4));
+    // tries=2: insns 16+8=24(已 4 对齐) → +2*8 = 40(handlers 起点,实长另算)
+    assert_eq!(code_item_size(&mk(10, 2, 6, 2, 4)), Some(24 + 16));
+    assert_eq!(code_item_size(&mk(4, 1, 2, 1, 2)), Some(16 + 4 + 8));
     assert_eq!(code_item_size(&mk(0, 2, 6, 0, 4)), None, "regs=0 拒");
     assert_eq!(code_item_size(&mk(10, 12, 6, 0, 4)), None, "ins>regs 拒");
     assert_eq!(code_item_size(&mk(10, 2, 6, 0, 0)), None, "insns_size=0 拒");
     assert_eq!(code_item_size(&mk(999, 2, 6, 0, 4)), None, "regs 域外拒");
+    // ART verifier 域(2026-12-26 真机拒载判例:outs 15 > regs 12 的坏体曾漏放)
+    assert_eq!(code_item_size(&mk(12, 2, 15, 0, 4)), None, "outs>regs 拒");
+}
+
+/// handlers 链精确解析单测(2026-12-26 StubSafe 截断判例回归锚)。
+#[test]
+fn handlers_len_math() {
+    // list=1,size=2,(type 5,addr 8),(type 7,addr 12) → 6 字节
+    assert_eq!(handlers_len(&[0x01, 0x02, 0x05, 0x08, 0x07, 0x0c], 1), Some(6));
+    // size=-2(0x7e):两对 + catch-all addr → 7 字节
+    assert_eq!(handlers_len(&[0x01, 0x7e, 0x05, 0x08, 0x07, 0x0c, 0x0f], 1), Some(7));
+    // list_size 超过 tries → 域外拒绝
+    assert_eq!(handlers_len(&[0x02, 0x01, 0x05, 0x08, 0x01, 0x05, 0x08], 1), None);
+    // 链截断(解析越界)→ None
+    assert_eq!(handlers_len(&[0x01, 0x02, 0x05], 1), None);
+    // |size|>32 → 域外拒绝(sleb 33 = 0x21)
+    assert_eq!(handlers_len(&[0x01, 0x21], 1), None);
+    // tries=0 → 0
+    assert_eq!(handlers_len(&[], 0), Some(0));
 }

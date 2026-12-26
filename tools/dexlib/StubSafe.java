@@ -250,17 +250,28 @@ public class StubSafe {
                     if (!(insn instanceof ReferenceInstruction)) {
                         continue;
                     }
-                    Object ref = ((ReferenceInstruction) insn).getReference();
+                    Object ref;
+                    try {
+                        ref = ((ReferenceInstruction) insn).getReference();
+                    } catch (RuntimeException e) {
+                        continue;  // unresolvable ref — the per-method audit below reroutes the body
+                    }
                     if (!(ref instanceof MethodReference)) {
                         continue;
                     }
                     MethodReference mr = (MethodReference) ref;
-                    if (!mr.getName().equals("<init>")
-                            || classIdx.containsKey(mr.getDefiningClass())) {
-                        continue;
+                    try {
+                        if (!mr.getName().equals("<init>")
+                                || classIdx.containsKey(mr.getDefiningClass())) {
+                            continue;
+                        }
+                        extCtorRefs.computeIfAbsent(mr.getDefiningClass(),
+                                k -> new ArrayList<>()).add(mr);
+                    } catch (RuntimeException e) {
+                        // a reference resolving outside this dex's pools —
+                        // a shell-dex body riding in the dump; the audit
+                        // below replaces it, do not let the scan die
                     }
-                    extCtorRefs.computeIfAbsent(mr.getDefiningClass(),
-                            k -> new ArrayList<>()).add(mr);
                 }
             }
         }
@@ -282,6 +293,66 @@ public class StubSafe {
                 // framework contract (super chain) rides on it
                 boolean nopWall = (flags & (ACC_NATIVE | ACC_ABSTRACT)) == 0
                         && isNopWall(m);
+                // shell re-materialized a body with a LYING header: the
+                // instruction stream carries a fat invoke whose signature
+                // width exceeds the register count. dexlib2/ART recompute
+                // outs from the referenced method's parameters and reject
+                // the whole dex on load ("outs_size > registers_size").
+                // Byte-level filters upstream cannot see this (the 35c A
+                // field can claim 1 while the reference spans 15 words);
+                // only exact instruction parsing can. Such a body is not
+                // repairable by widening regs (the instruction itself
+                // can't verify) — it goes to the synthesis paths.
+                //
+                // The same walk doubles as a REFERENCE-RESOLUTION AUDIT: a
+                // body whose instruction references resolve OUTSIDE this
+                // dex's pools (IndexOutOfBounds) is a foreign body — the
+                // shell's own dex riding in the dump (a frozen harvest
+                // catches shell classes mid-materialization; their insns
+                // index the SHELL's pools). Unserializable + unverifiable
+                // on this dex — route to the synthesis paths too.
+                int blownNeed = 0;
+                boolean refBroken = false;
+                MethodImplementation impl = m.getImplementation();
+                if (impl != null) {
+                    for (Instruction insn : impl.getInstructions()) {
+                        try {
+                            int w = invokeWidth(insn);  // resolves method refs
+                            if (insn instanceof ReferenceInstruction) {
+                                org.jf.dexlib2.iface.reference.Reference r =
+                                        ((ReferenceInstruction) insn).getReference();
+                                if (r instanceof org.jf.dexlib2.iface.reference.FieldReference) {
+                                    org.jf.dexlib2.iface.reference.FieldReference fr =
+                                            (org.jf.dexlib2.iface.reference.FieldReference) r;
+                                    fr.getName();
+                                    fr.getType();
+                                } else if (r instanceof org.jf.dexlib2.iface.reference.StringReference) {
+                                    ((org.jf.dexlib2.iface.reference.StringReference) r).getString();
+                                } else if (r instanceof org.jf.dexlib2.iface.reference.TypeReference) {
+                                    ((org.jf.dexlib2.iface.reference.TypeReference) r).getType();
+                                }
+                            }
+                            if (w > blownNeed) {
+                                blownNeed = w;
+                            }
+                        } catch (RuntimeException e) {
+                            refBroken = true;  // foreign pool reference
+                            break;
+                        }
+                    }
+                }
+                boolean domainBlown = impl != null
+                        && (refBroken || blownNeed > impl.getRegisterCount());
+                if (domainBlown) {
+                    System.out.println("stubsafe: domain-blown "
+                            + c.getType() + "." + m.getName()
+                            + (refBroken
+                               ? " (instruction references resolve outside this dex's pools — foreign/shell-dex body; synthesizing)"
+                               : " (instruction invoke width " + blownNeed
+                                 + " > registerCount " + impl.getRegisterCount()
+                                 + " — shell-authored lying header; synthesizing)"));
+                    nopWall = true;  // route to the synthesis machinery
+                }
                 if (!nativeStub && !nopWall) {
                     patched.add(m);
                     continue;
@@ -309,7 +380,7 @@ public class StubSafe {
                         // Synthesize the minimal legal body (this/super call
                         // + return-void).
                         MethodImplementation body = synthesizeCtorStub(
-                                c, m, index, classIdx, extCtorRefs);
+                                c, m, index, classIdx, extCtorRefs, opcodes);
                         if (body != null) {
                             System.out.println("stubsafe: ctor-stub "
                                     + c.getType() + "-><init>"
@@ -331,6 +402,20 @@ public class StubSafe {
                                 + " register plan — kept; the class stays"
                                 + " verifier-invalid until a source carries"
                                 + " the body)");
+                    } else if (blownNeed > 0) {
+                        // domain-blown non-ctor, non-lifecycle: the original
+                        // body can NEVER verify (its own invoke is wider than
+                        // its register plan) — synthesize a neutral default-
+                        // return body instead of keeping the lying one
+                        MethodImplementation body = synthesizeDefaultReturn(m);
+                        patched.add(new ImmutableMethod(
+                                m.getDefiningClass(), m.getName(),
+                                m.getParameters(), m.getReturnType(),
+                                m.getAccessFlags(), m.getAnnotations(),
+                                m.getHiddenApiRestrictions(), body));
+                        synthesized++;
+                        changed = true;
+                        continue;
                     } else {
                         // non-lifecycle, non-constructor nop wall: verifies as
                         // a no-op — the shell-free run is unaffected; only
@@ -474,18 +559,24 @@ public class StubSafe {
         return new ImmutableMethodImplementation(words, insns, null, null);
     }
 
-    /** const v0, 0 + return(-void/-wide): a neutral body that just returns. */
+    /** const v0, 0 + return(-void/-wide): a neutral body that just returns.
+     * registerCount must cover the method's own ins (this + params) — the
+     * written ins_size comes from the signature and ART verifies ins ≤ regs
+     * (a regs<ins synthetic body once shipped 102 domain violations). */
     static MethodImplementation synthesizeDefaultReturn(Method m) {
         List<ImmutableInstruction> insns = new ArrayList<>();
         String ret = m.getReturnType();
+        int paramWords = paramWordsTypes(m.getParameterTypes());
+        int ins = (m.getAccessFlags() & ACC_STATIC) != 0
+                ? paramWords : paramWords + 1;  // this slot
         if (ret.equals("V")) {
             insns.add(new ImmutableInstruction10x(Opcode.RETURN_VOID));
-            return new ImmutableMethodImplementation(1, insns, null, null);
+            return new ImmutableMethodImplementation(Math.max(ins, 1), insns, null, null);
         }
         if (isWide(ret)) {
             insns.add(new ImmutableInstruction21s(Opcode.CONST_WIDE_16, 0, 0));
             insns.add(new ImmutableInstruction11x(Opcode.RETURN_WIDE, 0));
-            return new ImmutableMethodImplementation(2, insns, null, null);
+            return new ImmutableMethodImplementation(Math.max(ins, 2), insns, null, null);
         }
         insns.add(new ImmutableInstruction11n(Opcode.CONST_4, 0, 0));
         if (isPrimitive(ret)) {
@@ -493,7 +584,7 @@ public class StubSafe {
         } else {
             insns.add(new ImmutableInstruction11x(Opcode.RETURN_OBJECT, 0));
         }
-        return new ImmutableMethodImplementation(1, insns, null, null);
+        return new ImmutableMethodImplementation(Math.max(ins, 1), insns, null, null);
     }
 
     /**
@@ -511,6 +602,15 @@ public class StubSafe {
      *      class — Object terminates it with the universal ()V, any other
      *      external class needs on-device signature evidence (a dex-wide
      *      invoke-site reference to that class's <init>);
+     *   C. platform-jar oracle: the DEVICE'S OWN framework jar
+     *      (EXUVIA_PLATFORM_JAR — e.g. /system/framework/framework.jar
+     *      pulled off the target) carries the runtime truth: the external
+     *      class's public ctor set. A public ctor whose every param is
+     *      exactly provided by the wall's own params synthesizes a
+     *      PASS-THROUGH stub (the wall's live argument registers flow into
+     *      the super call — real Context, real hosts; no dummies).
+     *      Platform API semantics, zero shell knowledge; absent jar/class
+     *      → silent fallthrough to D;
      *   D. last resort: assume a no-arg super ctor. Always right for the
      *      system-instantiated component classes (Activity/Service/
      *      Provider/Receiver/Application/Fragment all have a public no-arg
@@ -532,7 +632,8 @@ public class StubSafe {
     static MethodImplementation synthesizeCtorStub(ClassDef c, Method m,
             Map<String, Map<String, Method>> index,
             Map<String, ClassDef> classIdx,
-            Map<String, List<MethodReference>> extCtorRefs) {
+            Map<String, List<MethodReference>> extCtorRefs,
+            Opcodes opcodes) {
         String self = c.getType();
         String sup = c.getSuperclass();
         if (sup == null) {
@@ -564,7 +665,7 @@ public class StubSafe {
                 for (CharSequence p : s.getParameterTypes()) {
                     tp.add(p.toString());
                 }
-                cands.add(new Object[]{self, tp, Boolean.FALSE});
+                cands.add(new Object[]{self, tp, Boolean.FALSE, Boolean.FALSE});
             }
         }
         // B: the direct-superclass chain. Collect the cheapest accessible
@@ -580,7 +681,7 @@ public class StubSafe {
                 // chain exits the dex here (external class)
                 if (cur.equals("Ljava/lang/Object;")) {
                     cands.add(new Object[]{sup, new ArrayList<String>(),
-                            Boolean.FALSE});  // Object.<init>()V: universal
+                            Boolean.FALSE, Boolean.FALSE});  // Object.<init>()V: universal
                 } else {
                     List<MethodReference> refs = extCtorRefs.get(cur);
                     if (refs != null && !refs.isEmpty()) {
@@ -590,7 +691,25 @@ public class StubSafe {
                         for (CharSequence p : refs.get(0).getParameterTypes()) {
                             tp.add(p.toString());
                         }
-                        cands.add(new Object[]{sup, tp, Boolean.FALSE});
+                        cands.add(new Object[]{sup, tp, Boolean.FALSE,
+                                Boolean.FALSE});
+                    }
+                    // C: platform-jar oracle — the DEVICE'S OWN framework
+                    // jar (EXUVIA_PLATFORM_JAR) carries the runtime truth for
+                    // this exact device/API: the external class's public ctor
+                    // set. Each public ctor whose params are all exactly
+                    // matched by the wall's own params becomes a PASS-THROUGH
+                    // stub candidate (the wall's real argument registers flow
+                    // into the super call — no dummies). Platform API
+                    // semantics, zero shell knowledge; absent jar/super →
+                    // silent fallthrough to D.
+                    List<List<String>> oracle =
+                            platformPublicCtors(cur, opcodes);
+                    oracle.sort(Comparator.comparingInt(
+                            ps -> paramWordsTypes(ps)));
+                    for (List<String> ps : oracle) {
+                        cands.add(new Object[]{sup, new ArrayList<>(ps),
+                                Boolean.FALSE, Boolean.TRUE});
                     }
                 }
                 break;
@@ -621,24 +740,106 @@ public class StubSafe {
                 for (CharSequence p : usable.get(0).getParameterTypes()) {
                     tp.add(p.toString());
                 }
-                cands.add(new Object[]{sup, tp, Boolean.FALSE});
+                cands.add(new Object[]{sup, tp, Boolean.FALSE, Boolean.FALSE});
             }
             cur = sc.getSuperclass();
         }
         if (cands.isEmpty()) {
             // D: last resort — assume a no-arg super ctor (see javadoc)
-            cands.add(new Object[]{sup, new ArrayList<String>(), Boolean.TRUE});
+            cands.add(new Object[]{sup, new ArrayList<String>(), Boolean.TRUE,
+                    Boolean.FALSE});
         }
         int insWords = 1 + paramWordsTypes(m.getParameterTypes());
+        // wall's own param (type, regStart, wide) map for pass-through matching:
+        // with registerCount == insWords, p0 (this) sits at v0 and the wall's
+        // params follow at v1.. — the stub keeps its signature, so the LIVE
+        // values callers pass flow straight into the super call.
+        List<Object[]> wallParams = new ArrayList<>();  // {type, regStart, wide}
+        {
+            int r = 1;
+            for (CharSequence p : m.getParameterTypes()) {
+                String t = p.toString();
+                boolean w = isWide(t);
+                wallParams.add(new Object[]{t, Integer.valueOf(r),
+                        Boolean.valueOf(w)});
+                r += w ? 2 : 1;
+            }
+        }
         for (Object[] cand : cands) {
             String refClass = (String) cand[0];
             @SuppressWarnings("unchecked")
             List<String> tps = (List<String>) cand[1];
             boolean assumed = (Boolean) cand[2];
+            boolean passThrough = (Boolean) cand[3];
             int k = paramWordsTypes(tps);
             MethodReference ref = new ImmutableMethodReference(
                     refClass, "<init>", tps, "V");
             List<ImmutableInstruction> ins = new ArrayList<>();
+            if (passThrough) {
+                // full-match: every super param must be exactly provided by
+                // an unconsumed wall param of the same type — then the wall's
+                // real registers carry the super call (no dummies, live
+                // caller values flow through)
+                List<Object[]> pool = new ArrayList<>(wallParams);
+                List<Integer> slots = new ArrayList<>();
+                slots.add(Integer.valueOf(0));  // p0 = this at v0
+                boolean ok = true;
+                for (String t : tps) {
+                    Object[] hit = null;
+                    for (Object[] wp : pool) {
+                        if (wp[0].equals(t)) { hit = wp; break; }
+                    }
+                    if (hit == null) { ok = false; break; }
+                    pool.remove(hit);
+                    slots.add((Integer) hit[1]);
+                    if ((Boolean) hit[2]) {
+                        slots.add((Integer) hit[1] + 1);
+                    }
+                }
+                if (ok && slots.size() <= 5) {
+                    int[] rg = {0, 0, 0, 0, 0};
+                    for (int i = 0; i < slots.size(); i++) {
+                        rg[i] = slots.get(i);
+                    }
+                    // 35c argument order = G, F, E, D, C
+                    ins.add(new ImmutableInstruction35c(Opcode.INVOKE_DIRECT,
+                            slots.size(), rg[0], rg[1], rg[2], rg[3], rg[4], ref));
+                    ins.add(new ImmutableInstruction10x(Opcode.RETURN_VOID));
+                    System.out.println("stubsafe: ctor-stub-platform " + self
+                            + "-><init>" + m.getParameterTypes() + " (super "
+                            + refClass + " public ctor " + tps
+                            + "; wall params passed through — device framework jar evidence)");
+                    return new ImmutableMethodImplementation(insWords, ins,
+                            null, null);
+                }
+                if (ok) {  // >5 slots: 3rc only if the mapped regs are contiguous
+                    int first = slots.get(1);
+                    boolean contig = true;
+                    for (int i = 1; i < slots.size(); i++) {
+                        if (slots.get(i) != first + i - 1) {
+                            contig = false;
+                            break;
+                        }
+                    }
+                    if (contig) {
+                        ins.add(new ImmutableInstruction3rc(
+                                Opcode.INVOKE_DIRECT_RANGE, 0, slots.size(), ref));
+                        ins.add(new ImmutableInstruction10x(Opcode.RETURN_VOID));
+                        System.out.println("stubsafe: ctor-stub-platform " + self
+                                + "-><init>" + m.getParameterTypes() + " (super "
+                                + refClass + " public ctor " + tps
+                                + "; range pass-through — device framework jar evidence)");
+                        return new ImmutableMethodImplementation(insWords, ins,
+                                null, null);
+                    }
+                    System.out.println("stubsafe: ctor-stub-platform-skip "
+                            + self + "-><init>" + m.getParameterTypes()
+                            + " (super ctor " + tps + " matched but regs"
+                            + " non-contiguous for 3rc)");
+                    continue;
+                }
+                continue;  // not a full match — next candidate
+            }
             if (1 + k <= 5) {  // 35c: dummies in fresh locals v0..v(k-1)
                 int v = 0;
                 for (String t : tps) {
@@ -694,6 +895,106 @@ public class StubSafe {
             }
         }
         return null;
+    }
+
+    /** Signature width (params + this-slot) of an invoke instruction's
+     * referenced method — the number dexlib2/ART count into outs_size when
+     * writing/verifying. invoke-static carries no this; we add 1 for every
+     * reference (conservative: a legal body's regs already cover it).
+     * Non-invoke instructions contribute 0. */
+    static int invokeWidth(Instruction insn) {
+        if (!(insn instanceof ReferenceInstruction)) {
+            return 0;
+        }
+        org.jf.dexlib2.iface.reference.Reference r =
+                ((ReferenceInstruction) insn).getReference();
+        if (!(r instanceof MethodReference)) {
+            return 0;
+        }
+        return paramWordsTypes(((MethodReference) r).getParameterTypes()) + 1;
+    }
+
+    // ---------- platform-jar oracle (C candidates) ----------
+    // The device's own framework jar (EXUVIA_PLATFORM_JAR, e.g. pulled from
+    // /system/framework/framework.jar) is the runtime ctor-signature truth
+    // for THIS device/API. Shell-agnostic platform semantics — the same
+    // oracle works for every app and every packer on the same device.
+    static volatile Map<String, ClassDef> PLATFORM_IDX = null;
+
+    static synchronized void loadPlatform(Opcodes opcodes) {
+        if (PLATFORM_IDX != null) {
+            return;
+        }
+        Map<String, ClassDef> idx = new HashMap<>();
+        String path = System.getenv("EXUVIA_PLATFORM_JAR");
+        if (path != null) {
+            try {
+                java.util.zip.ZipFile zf = new java.util.zip.ZipFile(path);
+                try {
+                    java.util.Enumeration<? extends java.util.zip.ZipEntry> en =
+                            zf.entries();
+                    while (en.hasMoreElements()) {
+                        java.util.zip.ZipEntry ze = en.nextElement();
+                        String n = ze.getName();
+                        if (!n.endsWith(".dex")
+                                || !(n.equals("classes.dex")
+                                     || n.matches("classes\\d*\\.dex"))) {
+                            continue;
+                        }
+                        java.io.ByteArrayOutputStream bos =
+                                new java.io.ByteArrayOutputStream();
+                        java.io.InputStream is = zf.getInputStream(ze);
+                        try {
+                            byte[] buf = new byte[65536];
+                            int r;
+                            while ((r = is.read(buf)) > 0) {
+                                bos.write(buf, 0, r);
+                            }
+                        } finally {
+                            is.close();
+                        }
+                        org.jf.dexlib2.dexbacked.DexBackedDexFile dx =
+                                new org.jf.dexlib2.dexbacked.DexBackedDexFile(
+                                        opcodes, bos.toByteArray());
+                        for (ClassDef c : dx.getClasses()) {
+                            idx.putIfAbsent(c.getType(), c);
+                        }
+                    }
+                } finally {
+                    zf.close();
+                }
+                System.out.println("stubsafe: platform jar loaded (" + path
+                        + ", " + idx.size() + " classes)");
+            } catch (Exception e) {
+                System.out.println("stubsafe: platform jar unreadable (" + path
+                        + "): " + e + " — oracle disabled, falling back");
+            }
+        }
+        PLATFORM_IDX = idx;
+    }
+
+    /** Public ctor param lists of an external class per the device framework
+     * jar; empty when no jar / class absent. */
+    static List<List<String>> platformPublicCtors(String classDesc,
+            Opcodes opcodes) {
+        loadPlatform(opcodes);
+        ClassDef c = PLATFORM_IDX.get(classDesc);
+        if (c == null) {
+            return new ArrayList<>();
+        }
+        List<List<String>> out = new ArrayList<>();
+        for (Method mm : c.getDirectMethods()) {
+            if (!mm.getName().equals("<init>")
+                    || (mm.getAccessFlags() & 0x1) == 0) {
+                continue;
+            }
+            List<String> ps = new ArrayList<>();
+            for (CharSequence p : mm.getParameterTypes()) {
+                ps.add(p.toString());
+            }
+            out.add(ps);
+        }
+        return out;
     }
 
     static int paramWordsTypes(List<? extends CharSequence> types) {
