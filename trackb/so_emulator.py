@@ -346,7 +346,11 @@ def make_libc(uc, elf):
                     real = v
                     break
         if real is None:
+            # 族 2 战役:未桥接 fopen 静默返 0 曾是 VM 数据读失败的隐身衣
+            # (VM 容器经 libc fopen 读,不产生 openat svc 事件)——逐路径记录
+            svc_events.append({'svc': 'fopen-miss', 'path': path})
             return 0
+        svc_events.append({'svc': 'fopen', 'path': path})
         fd = FD[0]
         FD[0] += 1
         files[fd] = open(real, 'rb')
