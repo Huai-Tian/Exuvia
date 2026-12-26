@@ -67,6 +67,24 @@ STUB = 0x600000000000
 STUBSZ = 0x10000
 JNIF = 0x620000000000
 SENTINEL = 0x630000000000
+PHDR_RET = STUB + 0xFF00  # dl_iterate_phdr 真回调的回收槽(cb ret 到此结算;
+# 区顶安全带——避开 JMPREL/GLOB_DAT 主槽(0 起增长)、--got 与 dlsym 槽
+# (0x8000 起增长)、malloc/memcpy 默认槽(0x9000/0x9008))
+
+
+class _Redirect:
+    """libc 桩 → 访客代码的重定向(hook_stub 尾部 PC=LR 的通途扩展):
+    pc=跳入地址, regs={常量:值} 先写, lr=改写后的 LR。dl_iterate_phdr 真回调
+    (r37)用它把执行流送进壳的 phdr 回调——钩子内不可重入 emu_start,但单次
+    emu_start 流内改寄存器+改 PC 是 unicorn 原生能力。"""
+    def __init__(self, pc, regs=None, lr=0):
+        self.pc = pc
+        self.regs = regs or {}
+        self.lr = lr
+
+
+# dl_iterate_phdr 回调现场(单层——壳回调不再嵌套 phdr 遍历)
+_PHDR_STATE = {}
 
 DT_NULL, DT_HASH, DT_STRTAB, DT_SYMTAB, DT_SYMENT = 0, 4, 5, 6, 11
 DT_GNU_HASH, DT_JMPREL = 0x6FFFFEF5, 23
@@ -418,7 +436,13 @@ def make_libc(uc, elf):
             sa = STUB + STUBSZ // 2 + 8 * len(dlsym_rev)
             dlsym_slots[key] = sa
             dlsym_rev[sa] = key
-        return dlsym_slots.get(key, 0)
+        r = dlsym_slots.get(key, 0)
+        if not r:
+            # 族 2 战役:未解析 dlsym 是 VM null 分发的候选源头——逐名记录
+            # (去重),桌面侧按名单补 libc 面/桥接
+            if not any(d.get('name') == key for d in deferred if d.get('call') == 'dlsym-unresolved'):
+                deferred.append({'call': 'dlsym-unresolved', 'name': key})
+        return r
 
     # r31: fake-device property namespace (same philosophy as the getpid /
     # time / sysconf stubs: describes the emulated DEVICE, never any sample).
@@ -1247,8 +1271,45 @@ def make_libc(uc, elf):
         return 0
 
     def f_dl_iterate_phdr(x0, x1, x2, x3, x4=0, x5=0):
-        deferred.append({'call': 'dl_iterate_phdr', 'cb': '0x%x' % x0})
-        return 0
+
+        # r37 真回调(族 2 战役):壳用 dl_iterate_phdr 定位自身 phdr(自检/按
+        # 段解密器寻址)。defer 版让壳的 null 槽悬空——hook_stub 尾部 PC=LR
+        # 支持重定向:组 bionic dl_phdr_info{addr,name,phdr,phnum}(0x20B)后
+        # 把执行流送进回调 cb(info, 0x20, data),LR=PHDR_RET 回收槽;回调的
+        # 返回值经 f_phdr_finish 结算回原调用者。
+        # 自身像定位优先级:主像(基 0——仿真器直接映射的加载像;UPX stub
+        # 解压后原字节原位恢复,与 linker 视角一致)→ anon ELF 魔数区兜底。
+        # 基址哨兵 = None(基 0 是合法主像基址——Python falsy 零陷阱实测:
+        # `not base` 把成功命中的主像当未找到,defer 空转)。
+        base = None
+        phnum = 0
+        try:
+            if rd(0, 4) == b'\x7fELF':
+                base, phnum = 0, struct.unpack_from('<H', rd(0x38, 2))[0]
+        except Exception:
+            pass
+        if base is None:
+            for m in mmap_regions:
+                if m['source'] != 'anon' or m['len'] < 0x40:
+                    continue
+                try:
+                    if rd(m['addr'], 4) == b'\x7fELF':
+                        base = m['addr']
+                        phnum = struct.unpack_from('<H', rd(base + 0x38, 2))[0]
+                        break
+                except Exception:
+                    continue
+        if base is None or not phnum:
+            deferred.append({'call': 'dl_iterate_phdr', 'cb': '0x%x' % x0,
+                             'note': 'no ELF image found to report'})
+            return 0
+        phoff = struct.unpack_from('<Q', rd(base + 0x20, 8))[0]
+        name_p = bump(16)
+        wr(name_p, b'libexec.so\x00')
+        info = bump(0x20)
+        wr(info, struct.pack('<QQQH', base, name_p, base + phoff, phnum))
+        return _Redirect(x0, {UC_ARM64_REG_X0: info, UC_ARM64_REG_X1: 0x20,
+                              UC_ARM64_REG_X2: x1}, lr=PHDR_RET)
 
     def f_mprotect_libc(x0, x1, x2, x3, x4=0, x5=0):
         try:
@@ -1677,9 +1738,26 @@ def main():
         if callable(fn):
             x = [uc_.reg_read(r) for r in (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X3, UC_ARM64_REG_X4, UC_ARM64_REG_X5)]
             r = fn(*x)
+            if isinstance(r, _Redirect):
+                # r37 通途扩展:libc 桩把执行流送进访客代码(cb),LR 指回收槽
+                # (PHDR_RET);原调用点返址先存 _PHDR_STATE,f_phdr_finish 结算。
+                _PHDR_STATE['ret'] = uc_.reg_read(UC_ARM64_REG_LR)
+                for reg, val in r.regs.items():
+                    uc_.reg_write(reg, val & 0xFFFFFFFFFFFFFFFF)
+                if r.lr:
+                    uc_.reg_write(UC_ARM64_REG_LR, r.lr)
+                uc_.reg_write(UC_ARM64_REG_PC, r.pc)
+                return
             if r is not None:
                 uc_.reg_write(UC_ARM64_REG_X0, r & 0xFFFFFFFFFFFFFFFF)
         uc_.reg_write(UC_ARM64_REG_PC, uc_.reg_read(UC_ARM64_REG_LR))
+
+    def f_phdr_finish(x0, x1, x2, x3, x4=0, x5=0):
+        # 回调 ret 到 PHDR_RET:x0=回调返回值(0=继续迭代,非 0=停)——结算回
+        # 原调用者(其返址在 _PHDR_STATE['ret'],f_dl_iterate_phdr 重定向前存)。
+        ret_to = _PHDR_STATE.pop('ret', 0)
+        return _Redirect(ret_to, {UC_ARM64_REG_X0: x0})
+    stub_addr[PHDR_RET] = f_phdr_finish
 
     uc.hook_add(UC_HOOK_CODE, hook_stub, begin=STUB, end=STUB + STUBSZ)
     # raw-syscall bridge: shells bypass libc with 'mov x8,#N; svc #0' stubs —
