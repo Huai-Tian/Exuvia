@@ -406,11 +406,17 @@ public class StubSafe {
                                 + " register plan — kept; the class stays"
                                 + " verifier-invalid until a source carries"
                                 + " the body)");
-                    } else if (blownNeed > 0) {
+                    } else if (blownNeed > 0 || refBroken) {
                         // domain-blown non-ctor, non-lifecycle: the original
                         // body can NEVER verify (its own invoke is wider than
-                        // its register plan) — synthesize a neutral default-
-                        // return body instead of keeping the lying one
+                        // its register plan, or its references resolve outside
+                        // this dex's pools — a foreign/shell-dex body riding
+                        // in the dump; 2026-12-26 v18 判例:refBroken 时
+                        // blownNeed 恒 0(audit 在解析引用时已 break)——漏此
+                        // 分支会把 Az;->hasPrevious 的壳残留体原样保留进
+                        // patched,ImmutableClassDef 转换读 33974 越界引用
+                        // 时整链 STUBSAFE_BlewUP) — synthesize a neutral
+                        // default-return body instead of keeping the lying one
                         MethodImplementation body = synthesizeDefaultReturn(m);
                         patched.add(new ImmutableMethod(
                                 m.getDefiningClass(), m.getName(),
@@ -888,8 +894,17 @@ public class StubSafe {
                                 Opcode.CONST_WIDE_16, v, 0));
                         v += 2;
                     } else {
-                        ins.add(new ImmutableInstruction11n(
-                                Opcode.CONST_4, v, 0));
+                        // 2026-12-26 v18 判例:super ctor 参数 ≥16 words 时
+                        // 哑元寄存器越过 v15,而 const/4(11n) 寄存器字段是
+                        // 4-bit nibble(v0-v15)——超域即 IllegalArgumentException。
+                        // const/16(21s) 寄存器 u8(v0-v255) 同字面量 0 语义等价。
+                        if (v > 15) {
+                            ins.add(new ImmutableInstruction21s(
+                                    Opcode.CONST_16, v, 0));
+                        } else {
+                            ins.add(new ImmutableInstruction11n(
+                                    Opcode.CONST_4, v, 0));
+                        }
                         v += 1;
                     }
                 }
@@ -996,7 +1011,15 @@ public class StubSafe {
         if (!(r instanceof MethodReference)) {
             return 0;
         }
-        return paramWordsTypes(((MethodReference) r).getParameterTypes()) + 1;
+        // 2026-12-26 v59 判例:invoke-static 无 this,旧代码无条件 +1(this 位)
+        // 把 Lsz0;.c(width 1)/Ldm0;.getValue(width 2) 等 true-body 误判成
+        // domain-blown(width 2/3)而合成废体——快照链 getValue 返回 null,
+        // Compose 全局状态机雪崩。static 调用只数参数 words,不加 this。
+        org.jf.dexlib2.Opcode op = insn.getOpcode();
+        boolean isStatic = op == org.jf.dexlib2.Opcode.INVOKE_STATIC
+                || op == org.jf.dexlib2.Opcode.INVOKE_STATIC_RANGE;
+        return paramWordsTypes(((MethodReference) r).getParameterTypes())
+                + (isStatic ? 0 : 1);
     }
 
     // ---------- platform-jar oracle (C candidates) ----------

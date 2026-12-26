@@ -35,7 +35,9 @@ fn layout_for(sdk: u32, arch64: bool) -> Option<ArtMethodLayout> {
 
 /// access_flags 合法位掩码(低 16 位全部合法标志位 + 高 16 位已知 runtime 位)。
 const FLAGS_LOW_KNOWN: u32 = 0x0000_FFFF;
-const FLAGS_HIGH_KNOWN: u32 = 0x1038_0000; // kAccPrecompiled | kAccCompileDontBother 族
+const FLAGS_HIGH_KNOWN: u32 = 0x1039_0000; // kAccConstructor(0x0001_0000) | kAccPrecompiled | kAccCompileDontBother 族
+                                                                                // ↑ 2026-12-26 修复:漏 ACC_CONSTRUCTOR 致所有 <init> 窗口验证失败被静默丢弃
+                                                                                //   (1795/1819 ctor 缺体 → donor 全类 ctor 成墙 → 级联 NPE)。
 
 /// code_item 头(16B)自洽验证;通过则返回到 handlers 起点的字节长度
 /// (16 + insns [+pad + tries];tries=0 时即全长)。handlers 实长须由 handlers_len

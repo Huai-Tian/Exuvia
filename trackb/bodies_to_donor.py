@@ -453,7 +453,11 @@ def main():
             else:
                 continue
             if idx in ci_offs:
-                ne[i] = (sub, delta, flags & ~0x100, ci_offs[idx])
+                # 绑定体 = 方法不再 native/abstract(2026-12-26 v19 判例:
+                # 骨架 abstract 墙 0x401 + 绑体 → ART DexFileVerifier 拒载
+                # "has code, but is marked native or abstract"——abstract
+                # 位与 native 位同属"有体即非法"标志,一并清除)
+                ne[i] = (sub, delta, flags & ~0x500, ci_offs[idx])
         new_entries_list.append(ne)
         out += write_class_data(counts, ne)
     d += out
