@@ -1187,25 +1187,58 @@ def _mk_dex_bodies(variant):
 
     if variant == 'stub':
         entries = [(0, 0x101, 0), (1, 1, 'c2'), (1, 0x101, 0)]  # m1 extracted
+    elif variant in ('try_addr', 'try_clear'):
+        # m3 carries a try/handler code_item (P13 anchors): regs=2 ins=1
+        # outs=0 tries=1; insns = [move-exception v1, return-void] (addr 0 is
+        # a LEGAL handler target — move-exception); try_item covers both
+        # insns bound at handler 0.
+        entries = [(0, 1, 'c1'), (1, 1, 'c2'), (1, 0x101, 'c3')]
     else:
         entries = [(0, 1, 'c1'), (1, 1, 'c2'), (1, 0x101, 0)]
 
-    def cd_bytes(c1, c2):
+    def cd_bytes(c1, c2, c3):
         b = uleb(0) + uleb(0) + uleb(0) + uleb(3)
         for d, a, c in entries:
-            b += uleb(d) + uleb(a) + uleb(c if not isinstance(c, str) else {'c1': c1, 'c2': c2}[c])
+            b += uleb(d) + uleb(a) + uleb(c if not isinstance(c, str) else
+                                          {'c1': c1, 'c2': c2, 'c3': c3}[c])
         return b
 
-    cd_len = len(cd_bytes(0x3F3F, 0x3F3F))  # 2-byte uleb upper bound
+    cd_len = len(cd_bytes(0x3F3F, 0x3F3F, 0x3F3F))  # 2-byte uleb upper bound
     c1_off = class_data_off + cd_len
     c2_off = c1_off + 18  # code_item C1: 16B header + 1 insn word
-    cd = cd_bytes(c1_off, c2_off)
+    if variant in ('try_addr', 'try_clear'):
+        # C3: header(16B) + 2 insn words (4B, 4-aligned) + try_item(8B) +
+        # handler list. try_addr: single size=-1 handler (sleb 0x7f) with a
+        # LEGAL typed pair (addr 0 = move-exception) + BAD catch_all_addr=1
+        # (points at the return-void insn — the entry-merge pathology; repair
+        # path 1: addr patch 1->0 from the legal target). try_clear: single
+        # size=0 pure catch-all with BAD catch_all_addr=1 and no legal
+        # anchor anywhere (repair path 3: cleartries).
+        c3 = st.pack('<HHHH', 2, 1, 0, 1) + st.pack('<II', 0, 2)
+        # move-exception v1 = 0x010d (AA|op: op in the LOW byte — LE byte[0]
+        # == 0x0d, what the P13 audit reads); return-void = 0x000e
+        c3 += st.pack('<HH', 0x010d, 0x000e)
+        c3 += st.pack('<IHH', 0, 2, 0)         # try_item: start 0, 2 insns, handler 0
+        if variant == 'try_addr':
+            c3 += bytes([0x01, 0x7f, 0x00, 0x00, 0x01])  # list=1; size=-1; type=0; typed addr=0; catch_all=1(BAD)
+        else:
+            c3 += bytes([0x01, 0x00, 0x01])              # list=1; size=0; catch_all=1(BAD)
+        # 4-align c3 (spec: try_items follow a 4-aligned insns end; the audit
+        # rounds insns_end up — an unaligned c3 shifts the handler read off
+        # the list_size byte)
+        c3_off = (c2_off + 22 + 3) & ~3  # C2 is always 16B header + 3 insn words = 22B
+    else:
+        c3_off = 0
+    cd = cd_bytes(c1_off, c2_off, c3_off)
     assert len(cd) == cd_len, 'code offset crossed the uleb size class'
 
     c1 = st.pack('<HHHH', 1, 0, 0, 0) + st.pack('<II', 0, 1) + st.pack('<H', 0x000E)
     m2_word = 0x1234 if variant == 'identical' else 0x4321  # mismatch flips one insn word
     c2 = st.pack('<HHHH', 2, 1, 1, 0) + st.pack('<II', 0, 3) + st.pack('<HHH', 0x1000, m2_word, 0x000E)
-    map_off = c2_off + len(c2)
+    tail = b''
+    if variant in ('try_addr', 'try_clear'):
+        tail = b'\x00' * (c3_off - (c2_off + 22)) + c3  # alignment pad + C3
+    map_off = c2_off + len(c2) + len(tail)
 
     out = bytearray(0x70)
     out[0:8] = b'dex\n035\x00'
@@ -1215,11 +1248,12 @@ def _mk_dex_bodies(variant):
     for i in range(3):
         out += st.pack('<HHI', 0, 0, 1 + i)  # method_ids: class 0, proto 0, name idx m1/m2/m3
     out += st.pack('<IIIIIIII', 0, 1, 0xFFFFFFFF, 0, 0xFFFFFFFF, 0, class_data_off, 0)
-    out += blob + cd + c1 + c2
+    out += blob + cd + c1 + c2 + tail
+    n_code = 3 if variant in ('try_addr', 'try_clear') else 2
     entries_map = [(0x0000, 1, 0), (0x0001, n_str, str_ids_off), (0x0002, n_type, type_ids_off),
                    (0x0003, n_proto, proto_ids_off), (0x0005, n_meth, method_ids_off),
                    (0x0006, n_cls, class_defs_off), (0x2001, 1, class_data_off),
-                   (0x2002, 2, c1_off), (0x1000, 1, map_off)]
+                   (0x2002, n_code, c1_off), (0x1000, 1, map_off)]
     out += st.pack('<I', len(entries_map))
     for t, c, o in entries_map:
         out += st.pack('<HHII', t, 0, c, o)
@@ -1339,6 +1373,65 @@ def test_dexdoctor():
         post = dexdoctor.Triage(healed).diagnose()
         assert not post.issues, 'wound %s leaves residual: %s' % (name, post.issues)
     print('dexdoctor OK: 5 planted pathologies detected + healed to exact original bytes')
+
+    # --- P12/P13 anchors (r36 debt: the two dump-era pathologies from the
+    # v7..v13 device rounds had no synthetic wounds) ---
+    # P12: c1's insns header field claims ins=5 > regs=1 (wall-authored lying
+    # header; ART VerifyCodeItem rejects the whole dex). Repair raises regs.
+    bodies = _mk_dex_bodies('identical')
+    t_b = dexdoctor.Triage(bodies).diagnose()
+    assert not t_b.issues, 'healthy bodies dex triaged wounded: %s' % t_b.issues
+    pat = st.pack('<HHHH', 1, 0, 0, 0) + st.pack('<II', 0, 1) + st.pack('<H', 0x000E)
+    ci = bytes(bodies).find(pat)
+    assert ci > 0, 'c1 header pattern not found'
+    assert bytes(bodies).find(pat, ci + 1) < 0, 'c1 pattern must be unique (14B)'
+    wf = bytearray(bodies)
+    st.pack_into('<H', wf, ci + 2, 5)  # ins 0 -> 5 (domain violation)
+    t = dexdoctor.Triage(bytes(wf)).diagnose()
+    assert any(i.startswith('P12') for i in t.issues), 'P12 not detected: %s' % t.issues
+    healed = t.fix()
+    post = dexdoctor.Triage(healed).diagnose()
+    assert not any(i.startswith('P12') for i in post.issues), 'P12 residual: %s' % post.issues
+    # surgical: beyond the recomputed checksum/signature (header 0..32), the
+    # only diffs are the planted wound (ins byte @ci+2: 0->5) and the repair
+    # (regs byte @ci: 0x01->0x05) — ins/outs/tries/debug/insns_size/insns
+    # and every offset stay byte-identical
+    diffs = [k for k in range(32, len(bodies)) if healed[k] != bodies[k]]
+    assert diffs == [ci, ci + 2], 'P12 repair must touch ONLY the regs byte, diffs=%s' % diffs
+    assert st.unpack_from('<H', healed, ci) == (5,), 'regs must be raised to cover ins=5'
+
+    # P13 (addr-patch path): catch_all_addr=1 (points at return-void — the
+    # entry-merge pathology) with a LEGAL typed anchor at addr 0 in the same
+    # handler. Repair path 1 patches 1 -> 0 in place.
+    d13a = _mk_dex_bodies('try_addr')
+    t = dexdoctor.Triage(d13a).diagnose()
+    assert any(i.startswith('P13') for i in t.issues), 'P13 addr-path not detected: %s' % t.issues
+    healed = t.fix()
+    post = dexdoctor.Triage(healed).diagnose()
+    assert not any(i.startswith('P13') for i in post.issues), 'P13 addr-path residual: %s' % post.issues
+    # the single catch-all byte 1 -> 0 (beyond the recomputed checksum header)
+    diffs = [k for k in range(32, len(d13a)) if healed[k] != d13a[k]]
+    assert len(diffs) == 1, 'addr patch must change exactly 1 byte, diffs=%s' % diffs
+    assert healed[diffs[0]] == 0 and d13a[diffs[0]] == 1, 'the changed byte must be the bad catch_all 1->0'
+
+    # P13 (cleartries path): a pure size=0 catch-all with the BAD addr and no
+    # legal anchor anywhere — repair path 3 zeroes the tries count (honest
+    # propagation beats a rejected class).
+    d13c = _mk_dex_bodies('try_clear')
+    t = dexdoctor.Triage(d13c).diagnose()
+    assert any(i.startswith('P13') for i in t.issues), 'P13 cleartries-path not detected: %s' % t.issues
+    healed = t.fix()
+    post = dexdoctor.Triage(healed).diagnose()
+    assert not any(i.startswith('P13') for i in post.issues), 'P13 cleartries residual: %s' % post.issues
+    # the c3 header's tries field 1 -> 0, everything else identical
+    pat3 = st.pack('<HHHH', 2, 1, 0, 1) + st.pack('<II', 0, 2)
+    c3i = bytes(d13c).find(pat3)
+    assert c3i > 0, 'c3 header pattern not found'
+    diffs = [k for k in range(32, len(d13c)) if healed[k] != d13c[k]]
+    assert diffs == [c3i + 6], 'cleartries must flip only the tries byte, diffs=%s' % diffs
+    assert st.unpack_from('<H', healed, c3i + 6) == (0,), 'tries count must be cleared'
+    print('dexdoctor OK: P12 (regs raised, surgical) + P13 addr-patch (1 byte) '
+          '+ P13 cleartries (tries=0) anchors green')
 
 
 def _mk_dex_with_methods():
