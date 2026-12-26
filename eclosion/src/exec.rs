@@ -44,8 +44,9 @@ extern "C" fn on_cancel_signal(_sig: libc::c_int) {
 fn install_cancel(cancel: &Arc<AtomicBool>) {
     CANCEL_SLOT.store(Arc::as_ptr(cancel) as usize, Ordering::Relaxed);
     unsafe {
-        libc::signal(libc::SIGINT, on_cancel_signal as libc::sighandler_t);
-        libc::signal(libc::SIGTERM, on_cancel_signal as libc::sighandler_t);
+        // 函数项先过指针再转 sighandler_t(直转整数 = function_casts_as_integer lint)
+        libc::signal(libc::SIGINT, on_cancel_signal as *const () as libc::sighandler_t);
+        libc::signal(libc::SIGTERM, on_cancel_signal as *const () as libc::sighandler_t);
     }
 }
 

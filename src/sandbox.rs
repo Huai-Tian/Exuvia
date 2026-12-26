@@ -85,18 +85,19 @@ pub fn run_artifact(artifact_path: &str, entry: &str, input: &[u8]) -> Result<Ve
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        // 资源熔断（尽力设置，失败不阻断）：CPU 10s 硬熔断、地址空间 512MB、fd 64
-        // （res 类型 = libc::c_int：musl 与 glibc 的 setrlimit/RLIMIT_* 均为 c_int，
-        //   写 u32 在 musl 主机构建上 E0308——2026-12-25 WSL Alpine 构建实证）
-        unsafe fn lim(res: libc::c_int, val: libc::rlim_t) {
-            let rl = libc::rlimit { rlim_cur: val, rlim_max: val };
-            unsafe { libc::setrlimit(res, &rl) };
-        }
+        // 资源熔断（尽力设置，失败不阻断）：CPU 10s 硬熔断、地址空间 512MB、fd 64。
+        // RLIMIT_* 常量类型随 libc 目标漂移（glibc __rlimit_resource_t=u32 / musl c_int）——
+        // 不经 helper 转手，常量直传 setrlimit，类型由各目标 libc 自己对齐
+        // （2026-12-26 CI 教训：helper 注解 u32 红 musl、注解 c_int 红 glibc，写死任一边必红另一边；
+        //   双平台验证 = WSL Alpine musl 构建 + cargo check --target x86_64-unknown-linux-gnu）
         unsafe {
             cmd.pre_exec(|| {
-                lim(libc::RLIMIT_CPU, 10);
-                lim(libc::RLIMIT_AS, 512 * 1024 * 1024);
-                lim(libc::RLIMIT_NOFILE, 64);
+                let rl = libc::rlimit { rlim_cur: 10, rlim_max: 10 };
+                libc::setrlimit(libc::RLIMIT_CPU, &rl);
+                let rl = libc::rlimit { rlim_cur: 512 * 1024 * 1024, rlim_max: 512 * 1024 * 1024 };
+                libc::setrlimit(libc::RLIMIT_AS, &rl);
+                let rl = libc::rlimit { rlim_cur: 64, rlim_max: 64 };
+                libc::setrlimit(libc::RLIMIT_NOFILE, &rl);
                 Ok(())
             });
         }
