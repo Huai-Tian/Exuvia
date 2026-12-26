@@ -13,6 +13,7 @@ import org.jf.dexlib2.Opcode;
 import org.jf.dexlib2.Opcodes;
 import org.jf.dexlib2.iface.DexFile;
 import org.jf.dexlib2.iface.ClassDef;
+import org.jf.dexlib2.iface.Field;
 import org.jf.dexlib2.iface.Method;
 import org.jf.dexlib2.iface.MethodImplementation;
 import org.jf.dexlib2.iface.MethodParameter;
@@ -22,6 +23,7 @@ import org.jf.dexlib2.iface.instruction.ReferenceInstruction;
 import org.jf.dexlib2.iface.instruction.WideLiteralInstruction;
 import org.jf.dexlib2.iface.reference.MethodReference;
 import org.jf.dexlib2.immutable.ImmutableClassDef;
+import org.jf.dexlib2.immutable.ImmutableField;
 import org.jf.dexlib2.immutable.ImmutableMethod;
 import org.jf.dexlib2.immutable.ImmutableMethodImplementation;
 import org.jf.dexlib2.immutable.ImmutableMethodParameter;
@@ -30,8 +32,10 @@ import org.jf.dexlib2.immutable.instruction.ImmutableInstruction10x;
 import org.jf.dexlib2.immutable.instruction.ImmutableInstruction11n;
 import org.jf.dexlib2.immutable.instruction.ImmutableInstruction11x;
 import org.jf.dexlib2.immutable.instruction.ImmutableInstruction21s;
+import org.jf.dexlib2.immutable.instruction.ImmutableInstruction22c;
 import org.jf.dexlib2.immutable.instruction.ImmutableInstruction35c;
 import org.jf.dexlib2.immutable.instruction.ImmutableInstruction3rc;
+import org.jf.dexlib2.immutable.reference.ImmutableFieldReference;
 import org.jf.dexlib2.immutable.reference.ImmutableMethodReference;
 import org.jf.dexlib2.writer.pool.DexPool;
 
@@ -804,6 +808,7 @@ public class StubSafe {
                     // 35c argument order = G, F, E, D, C
                     ins.add(new ImmutableInstruction35c(Opcode.INVOKE_DIRECT,
                             slots.size(), rg[0], rg[1], rg[2], rg[3], rg[4], ref));
+                    ins.addAll(fieldInitIns(c, wallParams, 0, 0, self));  // P5-3: pass-through 布局参数完好(this=v0)
                     ins.add(new ImmutableInstruction10x(Opcode.RETURN_VOID));
                     System.out.println("stubsafe: ctor-stub-platform " + self
                             + "-><init>" + m.getParameterTypes() + " (super "
@@ -824,6 +829,7 @@ public class StubSafe {
                     if (contig) {
                         ins.add(new ImmutableInstruction3rc(
                                 Opcode.INVOKE_DIRECT_RANGE, 0, slots.size(), ref));
+                        ins.addAll(fieldInitIns(c, wallParams, 0, 0, self));  // P5-3: 参数寄存器完好(this=v0)
                         ins.add(new ImmutableInstruction10x(Opcode.RETURN_VOID));
                         System.out.println("stubsafe: ctor-stub-platform " + self
                                 + "-><init>" + m.getParameterTypes() + " (super "
@@ -857,6 +863,12 @@ public class StubSafe {
                         1 + k, k,                       // p0 at index <locals>=k
                         0, k > 1 ? 1 : 0,
                         k > 2 ? 2 : 0, k > 3 ? 3 : 0, ref));
+                // P5-3: k≤1 布局下参数寄存器完好(dummies 只覆写 [0,k) 段,
+                // 参数在尾部 [k+1,k+insWords) 不受扰——k=0 无覆写,k=1 仅覆写
+                // 本地 v0),this@v_k,参数 regShift=+k
+                if (k <= 1) {
+                    ins.addAll(fieldInitIns(c, wallParams, k, k, self));
+                }
                 ins.add(new ImmutableInstruction10x(Opcode.RETURN_VOID));
                 if (assumed) {
                     System.out.println("stubsafe: ctor-stub-assumed-noarg "
@@ -895,6 +907,79 @@ public class StubSafe {
             }
         }
         return null;
+    }
+
+    /** P5-3: ctor 参数→字段类型匹配 iput 初始化（2026-12-26 判型裁决的
+     * 毕业路径：v13 实证合成 ctor 丢弃 Lcr; 参数 → 字段 e:Lcr; 从未初始化，
+     * 而同类真体方法 iget-object e 后立刻调用——字段 null = 确定性 NPE）。
+     * 纯 dex 类型系统推断，壳无关零特判：每个 ctor 参数，在本类非静态字段
+     * 表里找**类型精确匹配**的字段，命中即合成 iput（同类型多字段全赋——
+     * 无原始赋值关系证据时最大似然保留参数信息；日志逐条如实）。
+     * 指令序恒 super-call 之后（verifier uninit-this 约束：super 前禁止
+     * this 的字段访问）。寄存器零新增（源=参数寄存器、目标=this 寄存器）。
+     * DEX 参数寄存器在窗口尾部：regShift 是布局差（pass-through 0；
+     * dummy 布局 registerCount=k+insWords 时参数实际在原 regStart+k——
+     * 哑元占 [0,k) 尾部参数整体上移 k）。仅参数寄存器完好时调用：
+     * pass-through 两分支 + dummy k≤1（k≥2 哑元覆写参数不可用，调用方不调）。 */
+    static List<ImmutableInstruction> fieldInitIns(ClassDef c,
+            List<Object[]> wallParams, int thisReg, int regShift,
+            String selfType) {
+        List<Field> fields = new ArrayList<>();
+        for (Field f : c.getFields()) {
+            if ((f.getAccessFlags() & 0x8) == 0) {  // skip ACC_STATIC
+                fields.add(f);
+            }
+        }
+        List<ImmutableInstruction> out = new ArrayList<>();
+        if (fields.isEmpty()) {
+            return out;
+        }
+        for (Object[] wp : wallParams) {
+            String t = (String) wp[0];
+            int reg = (Integer) wp[1] + regShift;
+            // 22c 是双 nibble 寄存器格式(v0-v15):宽 ctor(参数 ≥16 words)的
+            // 高位参数寄存器越界——跳过该参数的初始化并响亮记录(退回无字段
+            // 初始化行为,不炸链;罕见形态,诚实降级)
+            if (reg > 15 || thisReg > 15) {
+                System.out.println("stubsafe: ctor-stub-fieldinit-skip "
+                        + selfType + " param " + t + "@v" + reg
+                        + " (22c nibble ceiling v15 — register out of range)");
+                continue;
+            }
+            for (Field f : fields) {
+                if (!f.getType().equals(t)) {
+                    continue;
+                }
+                out.add(new ImmutableInstruction22c(iputOp(t), reg, thisReg,
+                        new ImmutableFieldReference(selfType, f.getName(), t)));
+                System.out.println("stubsafe: ctor-stub-fieldinit " + selfType
+                        + " param " + t + "@v" + reg + " -> field "
+                        + f.getName() + ":" + t);
+            }
+        }
+        return out;
+    }
+
+    static org.jf.dexlib2.Opcode iputOp(String type) {
+        if (type.equals("J") || type.equals("D")) {
+            return Opcode.IPUT_WIDE;
+        }
+        if (type.equals("Z")) {
+            return Opcode.IPUT_BOOLEAN;
+        }
+        if (type.equals("B")) {
+            return Opcode.IPUT_BYTE;
+        }
+        if (type.equals("C")) {
+            return Opcode.IPUT_CHAR;
+        }
+        if (type.equals("S")) {
+            return Opcode.IPUT_SHORT;
+        }
+        if (type.equals("I") || type.equals("F")) {
+            return Opcode.IPUT;
+        }
+        return Opcode.IPUT_OBJECT;  // L…; / [… reference
     }
 
     /** Signature width (params + this-slot) of an invoke instruction's
@@ -1080,6 +1165,18 @@ public class StubSafe {
                 new HashSet<>(), new ArrayList<>(), methods);
     }
 
+    static ImmutableClassDef mkClassF(String type, String sup,
+                                      List<Field> fields, List<Method> methods) {
+        return new ImmutableClassDef(type, 0x1, sup, new ArrayList<>(), null,
+                new HashSet<>(), fields, methods);
+    }
+
+    static ImmutableField mkField(String cls, String name, String type,
+                                 int accessFlags) {
+        return new ImmutableField(cls, name, type, accessFlags, null,
+                new HashSet<>(), null);
+    }
+
     static Method theMethod(DexFile dex, String cls, String name,
                             String protoRet, List<String> protoParams) {
         for (ClassDef c : dex.getClasses()) {
@@ -1150,6 +1247,19 @@ public class StubSafe {
                         new ArrayList<>(), new ArrayList<>())));
         List<Method> wideCls = new ArrayList<>();
         wideCls.add(mkCtorWall("Lst/Wide;", new ArrayList<>(), 1));
+        // P5-3 field-init anchor: Holder wall ctor (Ljava/lang/Object;)V with
+        // fields hold:Ljava/lang/Object; + mate:Ljava/lang/Object; (same-type
+        // multi-field: both assigned) + text:Ljava/lang/String; (type mismatch:
+        // never assigned) + static sCount:I (static: never assigned via iput)
+        List<MethodParameter> objParam = new ArrayList<>();
+        objParam.add(new ImmutableMethodParameter("Ljava/lang/Object;", null, null));
+        List<Method> holderCls = new ArrayList<>();
+        holderCls.add(mkCtorWall("Lst/Holder;", objParam, 2));
+        List<Field> holderFields = new ArrayList<>();
+        holderFields.add(mkField("Lst/Holder;", "hold", "Ljava/lang/Object;", 0x2));
+        holderFields.add(mkField("Lst/Holder;", "mate", "Ljava/lang/Object;", 0x2));
+        holderFields.add(mkField("Lst/Holder;", "text", "Ljava/lang/String;", 0x2));
+        holderFields.add(mkField("Lst/Holder;", "sCount", "I", 0x8 | 0x2));
 
         List<ClassDef> classes = new ArrayList<>();
         classes.add(mkClass("Lst/Wall;", "Ljava/lang/Object;", wallCls));
@@ -1159,6 +1269,8 @@ public class StubSafe {
         classes.add(mkClass("Lst/Orphan;", "Lst/Ext;", orphanCls));
         classes.add(mkClass("Lst/WideSuper;", "Ljava/lang/Object;", wideSuperCls));
         classes.add(mkClass("Lst/Wide;", "Lst/WideSuper;", wideCls));
+        classes.add(mkClassF("Lst/Holder;", "Ljava/lang/Object;",
+                holderFields, holderCls));
 
         File in = Files.createTempFile("stubsafe-st-in", ".dex").toFile();
         File out = Files.createTempFile("stubsafe-st-out", ".dex").toFile();
@@ -1214,10 +1326,44 @@ public class StubSafe {
                 && wcr.getParameterTypes().isEmpty(),
                 "Wide.<init> must name Lst/WideSuper;.<init>()V (chain-top "
                 + "signature, direct-super ref), got " + wcr);
+        // P5-3 field-init: Holder wall ctor's stub must iput the Object param
+        // into BOTH same-typed fields (hold+mate), never into the mismatched
+        // String field or the static int — and every iput must come AFTER the
+        // super invoke (verifier uninit-this constraint)
+        Method h = theMethod(od, "Lst/Holder;", "<init>", "V",
+                java.util.Collections.singletonList("Ljava/lang/Object;"));
+        check(!isNopWall(h), "Holder.<init> must be stubbed");
+        List<String> iputTargets = new ArrayList<>();
+        int superIdx = -1;
+        int firstIputIdx = -1;
+        int ii = 0;
+        for (Instruction insn : h.getImplementation().getInstructions()) {
+            String op = insn.getOpcode().name;
+            if (op.startsWith("iput")) {
+                Object r = ((ReferenceInstruction) insn).getReference();
+                if (r instanceof org.jf.dexlib2.iface.reference.FieldReference) {
+                    iputTargets.add(((org.jf.dexlib2.iface.reference.FieldReference) r)
+                            .getName());
+                }
+                if (firstIputIdx < 0) {
+                    firstIputIdx = ii;
+                }
+            } else if (op.equals("invoke-direct") && superIdx < 0) {
+                superIdx = ii;
+            }
+            ii++;
+        }
+        java.util.Collections.sort(iputTargets);
+        check(iputTargets.equals(Arrays.asList("hold", "mate")),
+                "Holder.<init> must iput the Object param into both same-typed "
+                + "fields hold+mate, got " + iputTargets);
+        check(superIdx >= 0 && firstIputIdx > superIdx,
+                "every iput must follow the super invoke (uninit-this), "
+                + "super@" + superIdx + " first-iput@" + firstIputIdx);
         System.out.println("StubSafe --selftest OK: ctor-stub anchors "
                 + "(object super / sibling this-chain / undeclared-super ref /"
                 + " assumed-noarg fallback / too-wide super falls to chain top /"
-                + " non-ctor wall kept)");
+                + " non-ctor wall kept / field-init both-typed-fields)");
         System.out.println("StubSafe --selftest: ALL GREEN");
     }
 }
