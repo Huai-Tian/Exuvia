@@ -9,6 +9,7 @@ pub mod dexscan;
 pub mod drv;
 pub mod elf;
 pub mod memio;
+pub mod memread;
 
 use crate::{emit, jn, js};
 use std::process::exit;
@@ -22,6 +23,9 @@ pub fn dispatch(args: &[String]) {
     let mut include_zero = false;
     let mut dex_min_size: usize = 16384;
     let mut dex_all = false;
+    let mut mem_addr: u64 = 0;
+    let mut mem_len: usize = 0;
+    let mut mem_raw: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -41,6 +45,16 @@ pub fn dispatch(args: &[String]) {
                 dex_min_size = args[i + 1].parse().unwrap_or(dex_min_size); i += 2;
             }
             "--all" => { dex_all = true; i += 1; }
+            "--addr" if i + 1 < args.len() => {
+                let s = &args[i + 1];
+                mem_addr = s.strip_prefix("0x").or_else(|| Some(s.as_str()))
+                    .and_then(|h| u64::from_str_radix(h, 16).ok()).unwrap_or(0);
+                i += 2;
+            }
+            "--len" if i + 1 < args.len() => {
+                mem_len = args[i + 1].parse().unwrap_or(0); i += 2;
+            }
+            "--raw" if i + 1 < args.len() => { mem_raw = Some(args[i + 1].clone()); i += 2; }
             _ => i += 1,
         }
     }
@@ -62,6 +76,15 @@ pub fn dispatch(args: &[String]) {
             let p = pkg.unwrap_or_else(|| usage());
             dexscan::run(&p, dex_min_size, dex_all);
         }
+        "memread" => {
+            let p = pkg.unwrap_or_else(|| usage());
+            if mem_len == 0 {
+                emit(&[("k", js("memread_error")),
+                       ("detail", js("需要 --len <N>(字节数;--addr hex 默认 0)"))]);
+                return;
+            }
+            memread::run(&p, mem_addr, mem_len, mem_raw.as_deref());
+        }
         "drv" => drv::run(pkg.as_deref()),
         "all" => { let p = pkg.unwrap_or_else(|| usage()); env_probe(); art::run(&p); drv::run(Some(&p)); }
         _ => usage(),
@@ -69,7 +92,7 @@ pub fn dispatch(args: &[String]) {
 }
 
 fn usage() -> ! {
-    eprintln!("probe 子命令: env | art --pkg <包名> | artmethod --pkg <包名> [--method-count N | --dex-begin hex] [--include-zero-data] | dexscan --pkg <包名> [--min-size N] [--all] | drv [--pkg <包名>] | all --pkg <包名>(均可加 --out <文件>)");
+    eprintln!("probe 子命令: env | art --pkg <包名> | artmethod --pkg <包名> [--method-count N | --dex-begin hex] [--include-zero-data] | dexscan --pkg <包名> [--min-size N] [--all] | memread --pkg <包名> --addr hex --len N [--raw <文件>] | drv [--pkg <包名>] | all --pkg <包名>(均可加 --out <文件>)");
     exit(2);
 }
 
