@@ -1323,6 +1323,80 @@ def test_verify_device():
     print('verify_device OK: broken adb -> loud exit-2, --help clean')
 
 
+def test_bodies_to_donor():
+    """bodies_to_donor (r36 debt): harvest jsonl -> donor dex end-to-end —
+    identity binding + debug_info_off zeroing + non-harvested walls kept +
+    the verifier-reject flow (--reject-class). All synthetic, zero-sample."""
+    import struct as st
+    skel = _mk_dex_bodies('identical')
+    # harvest body for mid 0 (m1, ()V -> ins words 1): regs=1 ins=1 outs=0,
+    # debug_info_off = 0x12345 (an in-memory value — must be zeroed), then a
+    # real two-insn body (const/4 v0 + return-void — not a wall).
+    body = st.pack('<HHHH', 1, 1, 0, 0) + st.pack('<II', 0x12345, 2) \
+        + st.pack('<HH', 0x1000, 0x000E)
+    with tempfile.TemporaryDirectory() as td:
+        sp = os.path.join(td, 'skel.dex')
+        hp = os.path.join(td, 'harvest.jsonl')
+        op = os.path.join(td, 'donor.dex')
+        open(sp, 'wb').write(skel)
+        with open(hp, 'w', encoding='utf-8') as f:
+            f.write(json.dumps({'k': 'method_body', 'idx': 0, 'dup': 0,
+                                'declaring': 0x12340000, 'flags': '0x1',
+                                'insns': 2, 'code_item': body.hex()}) + '\n')
+        r = subprocess.run([sys.executable, os.path.join(HERE, 'bodies_to_donor.py'),
+                            sp, hp, '-o', op], capture_output=True, text=True)
+        assert r.returncode == 0, 'CLI failed: %s%s' % (r.stdout, r.stderr)
+        assert 'identity 1' in r.stdout, 'identity binding expected: %s' % r.stdout
+        assert 'bound 1 bodies into 1 classes' in r.stdout, r.stdout
+
+        d = open(op, 'rb').read()
+        # walk the donor's class_data: m1's entry must now carry a code_off
+        # into the appended body segment with the harvest body (debug zeroed);
+        # m2/m3 untouched (wall kept / native kept).
+        cdo = st.unpack_from('<I', d, st.unpack_from('<I', d, 100)[0] + 24)[0]
+        import bodies_to_donor as b2d
+        counts, entries = b2d.read_class_data(d, cdo)
+        # the ORIGINAL class_data_off comes from the skeleton's own class_def
+        # (the donor's has been re-pointed into the appended segment)
+        cdo_skel = st.unpack_from('<I', skel, st.unpack_from('<I', skel, 100)[0] + 24)[0]
+        _, old_entries = b2d.read_class_data(skel, cdo_skel)
+        mid_dm = mid_vm = 0
+        mids = {}
+        for (sub, delta, flags, code) in entries:
+            if sub == 'dm':
+                mid_dm += delta
+                mids[mid_dm] = code
+            elif sub == 'vm':
+                mid_vm += delta
+                mids[mid_vm] = code
+        tail = (len(skel) + 3) & ~3
+        assert mids[0] >= tail, 'm1 must be re-pointed into the appended segment'
+        expect = bytearray(body)
+        st.pack_into('<I', expect, 8, 0)  # debug_info_off zeroed
+        assert d[mids[0]:mids[0] + len(expect)] == bytes(expect), \
+            'm1 must carry the harvest body verbatim (debug zeroed)'
+        # m2 keeps its original wall code_off; m3 stays native (code_off 0)
+        orig_mids = {}
+        mid_vm2 = 0
+        for (sub, delta, flags, code) in old_entries:
+            if sub == 'vm':
+                mid_vm2 += delta
+                orig_mids[mid_vm2] = code
+        assert mids[1] == orig_mids[1], 'm2 wall must be kept verbatim'
+        assert mids[2] == 0, 'm3 native stub must stay native'
+
+        # --reject-class flow: the whole class's bodies refuse to bind ->
+        # nothing to bind -> loud non-zero exit (autoheal feedback loop entry)
+        r2 = subprocess.run([sys.executable, os.path.join(HERE, 'bodies_to_donor.py'),
+                             sp, hp, '-o', os.path.join(td, 'donor2.dex'),
+                             '--reject-class', 'Lcom/example/Bodied;'],
+                            capture_output=True, text=True)
+        assert r2.returncode != 0, 'rejected-everything must exit non-zero'
+        assert 'rejected 1 bodies' in r2.stdout, r2.stdout
+        print('bodies_to_donor OK: identity bind + debug zeroed + walls kept '
+              '+ reject-class loud exit')
+
+
 def test_dexdoctor():
     """dexdoctor (r31): triage + first-aid for wounded dumps. Each planted
     pathology must heal back to the EXACT original bytes (the golden test)."""
@@ -1824,6 +1898,7 @@ if __name__ == '__main__':
     test_donormerge()
     test_shell_asset_rule()
     test_dexdoctor()
+    test_bodies_to_donor()
     test_fidelity()
     test_rc4mat()
     test_covdebt()

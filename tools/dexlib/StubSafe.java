@@ -1364,6 +1364,103 @@ public class StubSafe {
                 + "(object super / sibling this-chain / undeclared-super ref /"
                 + " assumed-noarg fallback / too-wide super falls to chain top /"
                 + " non-ctor wall kept / field-init both-typed-fields)");
+
+        // ---- platform-jar oracle anchor (r36 selftest debt): the C-candidate
+        // pass-through stub driven by EXUVIA_PLATFORM_JAR. Runs in a SUBPROCESS
+        // so the env var is real (production shape: repair sets the env and
+        // runs the CLI). The synthetic platform jar declares Plat with ONE
+        // public ctor <init>(Lst/Ctx;)V; PlatUser (main dex) extends Plat with
+        // a wall ctor of the SAME signature — the oracle must produce the
+        // pass-through stub: invoke-direct Plat.<init>(Ctx) carrying the
+        // wall's LIVE param register (no dummies).
+        {
+            List<MethodParameter> ctxParam = new ArrayList<>();
+            ctxParam.add(new ImmutableMethodParameter("Lst/Ctx;", null, null));
+            List<Instruction> platBody = new ArrayList<>();
+            platBody.add(new ImmutableInstruction35c(Opcode.INVOKE_DIRECT, 1,
+                    0, 0, 0, 0, 0,
+                    new ImmutableMethodReference("Ljava/lang/Object;", "<init>",
+                            new ArrayList<>(), "V")));
+            platBody.add(new ImmutableInstruction10x(Opcode.RETURN_VOID));
+            List<Method> platMethods = new ArrayList<>();
+            platMethods.add(new ImmutableMethod("Lst/Plat;", "<init>", ctxParam,
+                    "V", ACC_CTOR_PUBLIC, new HashSet<>(), new HashSet<>(),
+                    new ImmutableMethodImplementation(2, platBody,
+                            new ArrayList<>(), new ArrayList<>())));
+            DexPool pp = new DexPool(opcodes);
+            pp.internClass(mkClass("Lst/Plat;", "Ljava/lang/Object;", platMethods));
+            File platDex = Files.createTempFile("stubsafe-plat", ".dex").toFile();
+            platDex.deleteOnExit();
+            pp.writeTo(new org.jf.dexlib2.writer.io.FileDataStore(platDex));
+            File platJar = Files.createTempFile("stubsafe-plat", ".jar").toFile();
+            platJar.deleteOnExit();
+            java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(
+                    new java.io.FileOutputStream(platJar));
+            zo.putNextEntry(new java.util.zip.ZipEntry("classes.dex"));
+            zo.write(Files.readAllBytes(platDex.toPath()));
+            zo.closeEntry();
+            zo.close();
+            // main dex: empty Ctx + PlatUser(extends external Plat) wall ctor
+            List<Method> userMethods = new ArrayList<>();
+            userMethods.add(mkCtorWall("Lst/PlatUser;", ctxParam, 2));
+            DexPool up = new DexPool(opcodes);
+            up.internClass(mkClass("Lst/Ctx;", "Ljava/lang/Object;",
+                    new ArrayList<Method>()));
+            up.internClass(mkClass("Lst/PlatUser;", "Lst/Plat;", userMethods));
+            File uIn = Files.createTempFile("stubsafe-platuser", ".dex").toFile();
+            File uOut = Files.createTempFile("stubsafe-platuser-out", ".dex").toFile();
+            uIn.deleteOnExit();
+            uOut.deleteOnExit();
+            up.writeTo(new org.jf.dexlib2.writer.io.FileDataStore(uIn));
+            ProcessBuilder pb = new ProcessBuilder("java", "-cp",
+                    System.getProperty("java.class.path"), "StubSafe",
+                    uIn.getPath(), uOut.getPath());
+            pb.environment().put("EXUVIA_PLATFORM_JAR", platJar.getPath());
+            pb.redirectErrorStream(true);
+            Process proc = pb.start();
+            java.io.ByteArrayOutputStream prOut = new java.io.ByteArrayOutputStream();
+            byte[] bb = new byte[8192];
+            int rr;
+            try (java.io.InputStream pis = proc.getInputStream()) {
+                while ((rr = pis.read(bb)) > 0) {
+                    prOut.write(bb, 0, rr);
+                }
+            }
+            int prc = proc.waitFor();
+            String plog = new String(prOut.toByteArray(), "UTF-8");
+            check(prc == 0, "platform-oracle subprocess failed rc=" + prc + ": " + plog);
+            check(plog.contains("ctor-stub-platform")
+                    && plog.contains("wall params passed through"),
+                    "pass-through log line expected: " + plog);
+            DexFile pod = DexFileFactory.loadDexFile(uOut, opcodes);
+            Method pu = theMethod(pod, "Lst/PlatUser;", "<init>", "V",
+                    java.util.Collections.singletonList("Lst/Ctx;"));
+            check(!isNopWall(pu), "PlatUser.<init> must be stubbed");
+            MethodReference pur = firstInvokeTarget(pu);
+            check(pur != null && pur.getDefiningClass().equals("Lst/Plat;")
+                    && pur.getName().equals("<init>")
+                    && pur.getParameterTypes().equals(
+                        java.util.Collections.singletonList("Lst/Ctx;")),
+                    "PlatUser.<init> must call Plat.<init>(Lst/Ctx;)V, got " + pur);
+            // pass-through: the wall's live param register flows into the super
+            // call — registerCount=2, this@C=0, the real param@D=1 (no dummies)
+            Instruction i0 = null;
+            for (Instruction bi : pu.getImplementation().getInstructions()) {
+                i0 = bi;  // first instruction
+                break;
+            }
+            check(i0 instanceof org.jf.dexlib2.iface.instruction.formats.Instruction35c,
+                    "first insn must be 35c invoke-direct");
+            org.jf.dexlib2.iface.instruction.formats.Instruction35c i35 =
+                    (org.jf.dexlib2.iface.instruction.formats.Instruction35c) i0;
+            check(i35.getRegisterCount() == 2 && i35.getRegisterC() == 0
+                    && i35.getRegisterD() == 1,
+                    "pass-through regs must be {this=0, live param=1}, got "
+                    + "count=" + i35.getRegisterCount()
+                    + " C=" + i35.getRegisterC() + " D=" + i35.getRegisterD());
+            System.out.println("StubSafe --selftest OK: platform-oracle "
+                    + "pass-through (Plat.<init>(Lst/Ctx;) via EXUVIA_PLATFORM_JAR)");
+        }
         System.out.println("StubSafe --selftest: ALL GREEN");
     }
 }
