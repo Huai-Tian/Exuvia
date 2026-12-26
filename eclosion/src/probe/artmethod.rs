@@ -158,9 +158,9 @@ pub struct Hit {
 
 /// method_body_reject 记录:ArtMethod 已过域验证(data_ 非 0 = 方法存在)但
 /// code_item 收割失败。携带全上下文(结构五元组 + data_/ep/addr + data_ 指向的
-/// 64B peek)——形态判型靠原始字节而非仅 stage 名(2026-12-26 交互后 3711
+/// 256B peek)——形态判型靠原始字节而非仅 stage 名(2026-12-26 交互后 3711
 /// stage=head 判例:data_ 指向的是标准 code_item 坏域 / 壳蹦床结构 / 擦除内存,
-/// 一发收割定音,免裸搜 dump)。
+/// 一发收割定音,免裸搜 dump);256B 窗口兼作壳注册表全域模式采集(16 条目)。
 pub struct RejectRec {
     pub idx: u32,
     pub stage: &'static str,
@@ -169,7 +169,7 @@ pub struct RejectRec {
     pub ep: u64,
     pub declaring: u32,
     pub flags: u32,
-    pub peek: Option<Vec<u8>>, // data_ 指向前 64B;页不可读(read 拒)时 None
+    pub peek: Option<Vec<u8>>, // data_ 指向前 256B;页不可读(read 拒)时 None
 }
 
 /// 扫描核心(可测:读闭包注入)。返回 (命中表, 本地候选数, 远端验证失败数, 拒因表)。
@@ -247,10 +247,11 @@ where F: Fn(u64, usize) -> Option<Vec<u8>> {
                         }
                         None => {
                             remote_rejects += 1;
-                            // 拒因记录带全上下文 + data_ 指向 64B peek(形态判型证据;
-                            // read 拒 = 页不可读,peek 同样失败 → None)
+                            // 拒因记录带全上下文 + data_ 指向 256B peek(形态判型
+                            // 证据 + 壳注册表全域模式:16 条目窗口——off 字段语义
+                            // 探索;read 拒 = 页不可读,peek 同样失败 → None)
                             rejects.push(RejectRec { idx, stage, addr: base + off as u64,
-                                data, ep, declaring, flags, peek: read(data, 64) });
+                                data, ep, declaring, flags, peek: read(data, 256) });
                         }
                     }
                     off += layout.size; // 命中后跳过整个结构(数组紧密)

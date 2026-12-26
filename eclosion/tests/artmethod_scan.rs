@@ -112,7 +112,7 @@ fn artmethod_scan_finds_all_bodies_and_layout_gate() {
     assert_eq!(rr.declaring, 0x1234_0000, "reject 携带 declaring");
     assert_eq!(rr.flags, 0x1038_0011, "reject 携带 flags");
     let peek = rr.peek.as_ref().expect("data_ 可读 → peek 必有");
-    assert_eq!(peek.len(), 64, "peek = data_ 指向前 64B");
+    assert_eq!(peek.len(), 256, "peek = data_ 指向前 256B");
     assert!(peek.iter().all(|&b| b == 0xAA), "peek 原样带回坏区内容");
     assert_eq!(hits.iter().map(|h| h.idx).collect::<Vec<_>>(), vec![3606u32, 3607, 3608, 3609, 3610]);
     for h in &hits {
