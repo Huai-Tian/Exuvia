@@ -99,32 +99,61 @@ where F: Fn(u64, usize) -> Option<Vec<u8>> {
     let mut hits = Vec::new();
     let mut local_candidates = 0usize;
     let mut remote_rejects = 0usize;
+    let mut pages_read = 0usize;
+    let mut pages_skipped = 0usize;
     let read = &read; // 闭包引用化,三处调用共用(避免按值 move)
+    // 页粒度读:LA 区内 ---p 保留页使大块读 EIO 整体失败(2026-12-26 真机首验
+    // 双教训:64MB 整区读灭 → 1MB 分块仍灭(跨保留页) → 4KB 页读+页尾重叠 size,
+    // 页败跳页不弃区;每页扫 [0, PAGE] 内窗,重叠窗防跨页结构漏)
+    const PAGE: usize = 4096;
     for &(start, end) in regions {
         let len = (end - start) as usize;
-        if len == 0 || len > (64 << 20) { continue; } // 单区封顶 64MB
-        let Some(buf) = read(start, len) else { continue };
-        let mut off = 0usize;
-        while off + layout.size <= buf.len() {
-            if let Some((idx, flags, data, ep)) = window_looks_like(&buf[off..off + layout.size], layout, method_count) {
-                local_candidates += 1;
-                // 远端验证:data_ 处 code_item 头自洽
-                let verified = read(data, 16).and_then(|h| code_item_size(&h)).and_then(|sz| {
-                    if sz > (1 << 20) { None } else { read(data, sz) }
-                });
-                match verified {
-                    Some(ci) if code_item_size(&ci) == Some(ci.len()) => {
-                        hits.push(Hit { addr: start + off as u64, idx, flags, data, ep, code_item: ci });
-                    }
-                    _ => { remote_rejects += 1; }
-                }
-                off += layout.size; // 命中后跳过整个结构(数组紧密)
-            } else {
-                off += 8; // 滑窗步长 = 指针对齐
+        if len == 0 || len > (4 << 30) { continue; } // 单区封顶 4GB(防御;真实 LA 区 = 1GB 级
+        // ——2026-12-26 真机首验三连教训:64MB 整区读灭(EIO)→ 1MB 块仍灭(跨保留页)
+        // → 64MB 上限把 1GB 区整个跳掉(pages_read=64 全来自小区))
+        let mut page_start = start;
+        while page_start < end {
+            let chunk = ((end - page_start) as usize).min(PAGE + layout.size); // 页+结构重叠
+            let Some(buf) = read(page_start, chunk) else {
+                pages_skipped += 1;
+                page_start += PAGE as u64; // 此页读失败(保留页等)——跳页不弃区
+                continue;
+            };
+            pages_read += 1;
+            // 全零页快跳(LA 尾部未触达保留——零窗必被过滤,免 CPU)
+            if buf[..PAGE.min(buf.len())].iter().all(|&b| b == 0) {
+                page_start += PAGE as u64;
+                continue;
             }
+            let base = page_start;
+            let mut off = 0usize;
+            while off + layout.size <= buf.len() {
+                if let Some((idx, flags, data, ep)) = window_looks_like(&buf[off..off + layout.size], layout, method_count) {
+                    local_candidates += 1;
+                    // 远端验证:data_ 处 code_item 头自洽
+                    let verified = read(data, 16).and_then(|h| code_item_size(&h)).and_then(|sz| {
+                        if sz > (1 << 20) { None } else { read(data, sz) }
+                    });
+                    match verified {
+                        Some(ci) if code_item_size(&ci) == Some(ci.len()) => {
+                            hits.push(Hit { addr: base + off as u64, idx, flags, data, ep, code_item: ci });
+                        }
+                        _ => { remote_rejects += 1; }
+                    }
+                    off += layout.size; // 命中后跳过整个结构(数组紧密)
+                } else {
+                    off += 8; // 滑窗步长 = 指针对齐
+                }
+            }
+            page_start += PAGE as u64;
         }
     }
+    DIAG.with(|d| { *d.borrow_mut() = (pages_read, pages_skipped); });
     (hits, local_candidates, remote_rejects)
+}
+
+thread_local! {
+    static DIAG: std::cell::RefCell<(usize, usize)> = const { std::cell::RefCell::new((0, 0)) };
 }
 
 pub fn run(pkg: &str, method_count: Option<u32>, dex_begin: Option<u64>) {
@@ -173,7 +202,7 @@ pub fn run(pkg: &str, method_count: Option<u32>, dex_begin: Option<u64>) {
     // ③ LinearAlloc 全区(maps 命名发现,零硬编码地址)
     let maps = read_maps(pid);
     let regions: Vec<(u64, u64)> = maps.iter()
-        .filter(|m| m.path.ends_with("dalvik-LinearAlloc") && m.perm.starts_with('r'))
+        .filter(|m| m.path.ends_with("dalvik-LinearAlloc]") && m.perm.starts_with('r'))
         .map(|m| (m.start, m.end))
         .collect();
     emit(&[("k", js("artmethod_regions")), ("count", jn(regions.len())),
@@ -190,6 +219,9 @@ pub fn run(pkg: &str, method_count: Option<u32>, dex_begin: Option<u64>) {
         &regions, &layout, mcount,
     );
     // 布局自证:真实 ArtMethod 应大量命中;表错 = 本地候选全灭或远端拒绝率畸形
+    let (pages_read, pages_skipped) = DIAG.with(|d| *d.borrow());
+    emit(&[("k", js("artmethod_pages")), ("read", jn(pages_read as u64)),
+           ("skipped", jn(pages_skipped as u64))]);
     let pass_rate = if local_cand > 0 { hits.len() as f64 / local_cand as f64 } else { 0.0 };
     let layout_ok = !hits.is_empty() && pass_rate > 0.5;
     emit(&[("k", js("artmethod_scan")), ("hits", jn(hits.len())),
