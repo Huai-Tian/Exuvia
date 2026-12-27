@@ -25,13 +25,17 @@ Two boundaries define the project's spirit, and they are enforced in the code, n
 
 ## 🧭 How it works — the methodology
 
-One pipeline, three lines of work, one doctrine: **family first**.
+One pipeline, four lines of work, one doctrine: **family first**.
 
 **1. Classify.** A packed app is dissected mechanically (`exuvia packed.apk`): what the package carries, where the payloads sit, what protects them. The shell is typed into a *technical family* — whole-file encryption, method-level extraction, JNI translation, runtime dex re-synthesis — never a vendor name. The family decides the road.
 
 **2. Collect.** Where plaintext only exists at runtime, a standalone collector lifts it out of the live process — shell-family agnostic by design. For lazy-decrypting shells (methods decrypt at first execution), the doctrine is **interaction-tiered harvesting**: scroll, walk the app's real flows, abuse its deep features, then dump — because *the set of methods a session executed is exactly the set a dump can carry*.
 
 **3. Repair.** `exuvia repair packed.apk dumped.dex -o out.apk` — dump triage and pathology healing → shell class cleaning → woven-bytecode restoration → method-body restoration from every body-carrying source (third-party dumps, traces, harvested mirrors) → contract-body synthesis for what no source carries → manifest surgery → zipalign → fresh v2 signing. Genuine intelligence gaps are compressed into work packages for an external LLM and settled back through four merge gates — verdicts are Rust's to say, never a model's.
+
+**4. Synthesize — the road when no body exists.** Salvaging a real body is only one of three disposals. When no carrier holds a method's body, Exuvia synthesizes it: **contract bodies** for framework lifecycle callbacks (a minimal legal body that guarantees install + launch + no crash), **constructor synthesis** for wall constructors (parameter-to-field writes plus a legal super chain, built to ART-verifier rules), **JNI-trace synthesis** for the translation family (bodies rebuilt from recorded JNI call sequences), and **donor synthesis** hardening harvested fragments into graftable dex. When even synthesis is impossible, an evidence-proven no-op is bypassed instead. A synthesized body is a survival guarantee, never a semantics one — and the output JSON reports exactly what was synthesized, so the boundary is auditable.
+
+One line is deliberately staged, not shipped: **B-layer kernel-write triggering** — flipping the shell's own decision bits so lazy decryption materializes everything at once. The protocol (workorder v5 recipes) and the desktop typing are in place; on-device verification against a real shell is honestly left for the next sample window.
 
 **Honest boundaries, stated up front:** a synthesized contract body guarantees *survival* (install, launch, no crash), never business semantics — when no carrier holds a method's body, its logic is simply absent and the output JSON says so. Device-environment-derived keys, streamed assembly and full VMP semantics are recorded as honest debt instead of being pretended away.
 
