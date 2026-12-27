@@ -14,7 +14,7 @@ The name is the thesis: what we care about is the *exuvia* — the shell left be
 
 Commercial Android packers (protectors) wrap an app in a self-defending shell: the real code is encrypted, extracted at runtime, or translated into native machine code. This is a legitimate industry — apps ship packed every day.
 
-But the research side has a gap. Unpacking tools (third-party dumpers, FART, frida hooks) can pull a DEX out of a packed app's memory — and then it stops. **Nobody repairs the dumped DEX back into an APK that actually launches.** The shell's markers — the wrapper Application in the manifest, the stub dex, the native loader assets, the woven bytecode, the frozen native stubs — are still in the package, and the repaired result dies on install or on the first lifecycle call.
+But the research side has a gap. Unpacking tools (third-party dumpers, FART, frida hooks) can pull a DEX out of a packed app's memory — and then it stops. Repairing that DEX back into an APK that actually launches is not an open pipeline anyone can run: it is **expert knowledge — scarce and expensive**, living in paid-service niches, with no public tooling for the people who legitimately need it. The shell's markers — the wrapper Application in the manifest, the stub dex, the native loader assets, the woven bytecode, the frozen native stubs — are still in the package, and the repaired result dies on install or on the first lifecycle call.
 
 Exuvia closes that gap. It exists for the people who legitimately need it: security researchers analyzing hardened samples, engineers verifying how recoverable their own app's protection really is, educators teaching packer/antipacker adversarial engineering, and anyone studying how shells work from the inside.
 

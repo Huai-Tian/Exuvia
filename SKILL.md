@@ -260,7 +260,7 @@ Documented error codes (this set is authoritative; do not rely on others):
 
 ## 7. Repair pipeline (`exuvia repair`)
 
-The industry gap this closes: dumpers (third-party services, FART, frida hooks) produce DEX, but nobody repairs the APK so the dumped DEX actually LAUNCHES — the shell's markers (wrapper Application in the manifest, stub dex, native loader assets, woven bytecode, frozen native stubs) are still in the APK. `exuvia repair` removes the shell's protection and rebuilds an installable, v2-signed APK in one command:
+The industry gap this closes: dumpers (third-party services, FART, frida hooks) produce DEX, but repairing the APK so the dumped DEX actually LAUNCHES is scarce, expensive expert knowledge — a paid-service niche, not an open pipeline — and the shell's markers (wrapper Application in the manifest, stub dex, native loader assets, woven bytecode, frozen native stubs) are still in the APK. `exuvia repair` removes the shell's protection and rebuilds an installable, v2-signed APK in one command:
 
 ```bash
 exuvia repair packed.apk [dumped.dex]... -o restored.apk \
