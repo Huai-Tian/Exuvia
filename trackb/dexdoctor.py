@@ -438,8 +438,13 @@ class Triage:
                     handlers_off = tries_off + tries * 8
 
                     def target_ok(addr):
-                        return (addr * 2 + 1 < insns_size * 2
-                                and d[code + 16 + addr * 2] == MOVE_EXC)
+                        # 2026-12-27 v119 判例: 原"必须落在 move-exception"判据过严——
+                        # ART 真实规则是 handler target 界内即可(无 move-exception 前导 =
+                        # 异常被吞,合法;dump 剥 move-exception 的真身体如此正常 verify)。
+                        # 强判 move-exception 导致 P13 大面积 cleartries(try 表被剥,
+                        # 异常直通崩溃);而给 fall-through 可达的 handler 插 move-exception
+                        # 反而制造 "invalid use of move-exception"(ac0.c [0x18F] 判例)。
+                        return 0 <= addr * 2 < insns_size * 2
 
                     q = handlers_off
                     list_size, q = Triage._uleb(d, q)

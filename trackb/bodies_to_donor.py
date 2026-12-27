@@ -136,8 +136,11 @@ def _first_insn_reads_uninit(b):
         reads = [A4, B4]
     elif 0xd0 <= op <= 0xd7:             # binop/lit16 22s: 读 B(高半字节)
         reads = [B4]
-    elif 0xd8 <= op <= 0xda:             # binop/lit8 22b: 读 B(高半字节)
-        reads = [B4]
+    elif 0xd8 <= op <= 0xda:             # binop/lit8 22b: 读 B(b18 整字节)
+        # 2026-12-27 v125 判例: lit8 格式 B 是 8 位整字节寄存器(b18),非 b17 高半
+        # 字节——误读成 0 → "读未初始化 v0" 误杀真身(ie.j mul-int/lit8 p1,p1,2
+        # 首指令即中招 → 装机 nop 墙 → rc.H CAS 循环恒 false → 主线程烧死卡 splash)。
+        reads = [b[18]]
     if reads is None:
         return False  # 未覆盖族保守放行(真机 verify 反馈环兜底)
     return any(r < param_base for r in reads)
@@ -199,11 +202,212 @@ def _handlers_ok(b, tids_size):
                     if t >= tids_size:
                         return False
                     _a, p = uleb128(b, p)
-                if size < 0:
+                if size <= 0:  # 2026-12-27 v123 判例: dex spec size≤0 即含 catch_all_addr(size=0 纯 catchall 也在内)——原 `size<0` 漏读末字节截断体
                     _a, p = uleb128(b, p)
     except IndexError:
         return False
     return True
+
+
+# ── 寄存器域重整(2026-12-27 v131 判例) ──
+# dump 病灶: outs>regs。dexdoctor P12 只抬 regs 头不挪参数槽(ins>0 体即腐坏:
+# sa1.z regs 3→4 后 this v1/bool v2 槽变未初始化局部 → "[0x2] v1 Undefined"
+# 拒类; v127-133 拒单 n00/b9/y10/q9/f40/sa1/ta1/n4 全为此族)。绑定前重整:
+# ①精确指令步进(含 payload ident 跳过)求 max invoke 宽; ②outs:=max(outs,maxA);
+# ③regs:=max(regs,outs); ④ins>0 且抬 regs 时平移所有 ≥param_base 的寄存器
+# 引用 +delta(参数槽上移、局部不动; 指令宽度/try 表/handler/pool 零改动)。
+# 未知 opcode 且无 header 违例 → 原样放行(StubSafe domainBlown 兜底);
+# 有违例但不可重整 → 拒体保持墙。
+
+def _insn_table():
+    T = {}
+    def put(ops, w, fields):
+        for o in ops:
+            T[o] = (w, fields)
+    put([0x00, 0x0e, 0x28], 1, [])                                # nop/return-void/goto 10x
+    put([0x01, 0x04, 0x07, 0x21], 1, [(0, 'n2'), (0, 'n3')])     # 12x
+    put(range(0xb0, 0xd0), 1, [(0, 'n2'), (0, 'n3')])             # binop/2addr 12x
+    put([0x02, 0x05, 0x08], 2, [(0, 'b1'), (1, 'w')])            # 22x /from16
+    put([0x03, 0x06, 0x09], 3, [(1, 'w'), (2, 'w')])             # 32x /16
+    put([0x0a, 0x0b, 0x0c, 0x0d, 0x0f, 0x10, 0x11, 0x1d, 0x1e, 0x27], 1, [(0, 'b1')])  # 11x
+    put([0x12], 1, [(0, 'n2')])                                   # const/4 11n(B=立即数)
+    # 2026-12-27 v134 判例: dexlib2 实测(smali assemble const-wide/16 → 字节
+    # 0x0116) 真表 0x15=const-wide/high16(21h) 0x16=const-wide/16(21s 2u!)
+    # 0x17=const-wide/32(31i) 0x18=const-wide(51l)——原表 0x15-0x18 连环错位
+    # 一位(f5.<init> 解码错位 → 3rc 幽灵指令把 field idx 当 first-reg 挪了
+    # +delta → 装机 VerifyError "[0xC] field access on Undefined" 拒类 f5)。
+    put([0x13, 0x15, 0x16, 0x19, 0x1a, 0x1c, 0x1f, 0x22], 2, [(0, 'b1')])  # 21s/21h/21c(0x19=cw/high16 实测)
+    put(range(0x60, 0x6e), 2, [(0, 'b1')])                        # sget/sput 21c
+    put([0xfe, 0xff], 2, [(0, 'b1')])                             # const-method-handle/type
+    put([0x14, 0x17, 0x1b, 0x26, 0x2b, 0x2c], 3, [(0, 'b1')])    # 31i/31t/31c
+    put([0x18], 5, [(0, 'b1')])                                   # const-wide 51l
+    put([0x20, 0x23], 2, [(0, 'n2'), (0, 'n3')])                  # instance-of/new-array 22c
+    put(range(0x52, 0x60), 2, [(0, 'n2'), (0, 'n3')])             # iget/iput 22c
+    put([0x2d, 0x2e, 0x2f, 0x30, 0x31], 2, [(0, 'b1'), (1, 'lo'), (1, 'hi')])  # cmp 23x
+    put(range(0x44, 0x52), 2, [(0, 'b1'), (1, 'lo'), (1, 'hi')])  # aget/aput 23x
+    put(range(0x90, 0xb0), 2, [(0, 'b1'), (1, 'lo'), (1, 'hi')])  # binop 23x
+    put(range(0x32, 0x38), 2, [(0, 'n2'), (0, 'n3')])             # if-test 22t
+    put(range(0x38, 0x3e), 2, [(0, 'b1')])                        # if-test/z 21t
+    put(range(0xd0, 0xd8), 2, [(0, 'n2'), (0, 'n3')])             # binop/lit16 22s
+    put(range(0xd8, 0xe3), 2, [(0, 'b1'), (1, 'lo')])             # binop/lit8 22b
+    put([0x29], 2, [])                                            # goto/16
+    put([0x2a], 3, [])                                            # goto/32
+    put([0x24] + list(range(0x6e, 0x73)) + [0xfc], 3, 'invoke')   # 35c
+    put([0x25] + list(range(0x74, 0x79)) + [0xfd], 3, 'range')    # 3rc
+    put([0xfa], 4, 'invoke')                                      # invoke-polymorphic 45cc
+    put([0xfb], 4, 'range')                                       # invoke-polymorphic/range 4rcc
+    return T
+
+_INSN_TABLE = _insn_table()
+
+
+def _scan_insns(b, insns):
+    """精确指令步进(payload 按 ident 跳过)。返回 (max_invoke_A, decodable)。"""
+    maxA = 0
+    k = 0
+    while k < insns:
+        u0 = struct.unpack_from('<H', b, 16 + 2 * k)[0]
+        if u0 in (0x0100, 0x0200, 0x0300):  # payload ident(0x00 op + 01/02/03 高字节)
+            if u0 == 0x0100:                 # packed-switch-payload
+                size = struct.unpack_from('<H', b, 16 + 2 * (k + 1))[0]
+                k += 4 + 2 * size
+            elif u0 == 0x0200:               # sparse-switch-payload
+                size = struct.unpack_from('<H', b, 16 + 2 * (k + 1))[0]
+                k += 2 + 4 * size
+            else:                            # fill-array-data-payload
+                w = struct.unpack_from('<H', b, 16 + 2 * (k + 1))[0]
+                sz = struct.unpack_from('<I', b, 16 + 2 * (k + 2))[0]
+                k += 4 + (sz * w + 1) // 2
+            continue
+        op = u0 & 0xff
+        spec = _INSN_TABLE.get(op)
+        if spec is None:
+            return 0, False
+        w, fields = spec
+        if fields == 'invoke':
+            maxA = max(maxA, (u0 >> 12) & 0xf)
+        elif fields == 'range':
+            maxA = max(maxA, (u0 >> 8) & 0xff)
+        k += w
+    return maxA, True
+
+
+def _shift_param_slots(nb, delta, param_base):
+    """所有 ≥param_base 的寄存器引用 +delta(参数槽上移、局部不动)。
+    4-bit 字段溢出(>15)/未知 opcode/混合 range(局部+参数) → False。"""
+    insns = struct.unpack_from('<I', nb, 12)[0]
+
+    def nib(ui, n):
+        return 16 + 2 * ui, 4 * n
+
+    k = 0
+    while k < insns:
+        u0o = 16 + 2 * k
+        u0 = struct.unpack_from('<H', nb, u0o)[0]
+        if u0 in (0x0100, 0x0200, 0x0300):
+            if u0 == 0x0100:
+                size = struct.unpack_from('<H', nb, 16 + 2 * (k + 1))[0]
+                k += 4 + 2 * size
+            elif u0 == 0x0200:
+                size = struct.unpack_from('<H', nb, 16 + 2 * (k + 1))[0]
+                k += 2 + 4 * size
+            else:
+                w = struct.unpack_from('<H', nb, 16 + 2 * (k + 1))[0]
+                sz = struct.unpack_from('<I', nb, 16 + 2 * (k + 2))[0]
+                k += 4 + (sz * w + 1) // 2
+            continue
+        op = u0 & 0xff
+        spec = _INSN_TABLE.get(op)
+        if spec is None:
+            return False
+        w, fields = spec
+        if fields == 'invoke':
+            cnt = (u0 >> 12) & 0xf
+            for (ui, n) in [(2, 0), (2, 1), (2, 2), (2, 3), (0, 2)][:cnt]:  # C,D,E,F,G
+                off = 16 + 2 * (k + ui)
+                u = struct.unpack_from('<H', nb, off)[0]
+                v = (u >> (4 * n)) & 0xf
+                if v >= param_base:
+                    nv = v + delta
+                    if nv > 15:
+                        return False
+                    struct.pack_into('<H', nb, off, (u & ~(0xf << (4 * n))) | (nv << (4 * n)))
+        elif fields == 'range':
+            cnt = (u0 >> 8) & 0xff
+            off = 16 + 2 * (k + 2)
+            first = struct.unpack_from('<H', nb, off)[0]
+            if cnt and first >= param_base:
+                struct.pack_into('<H', nb, off, first + delta)
+            elif cnt and first + cnt - 1 >= param_base:
+                return False  # 混合 range 不可原地平移
+        else:
+            for (ui, kind) in fields:
+                off = 16 + 2 * (k + ui)
+                u = struct.unpack_from('<H', nb, off)[0]
+                if kind in ('n2', 'n3'):
+                    n = 2 if kind == 'n2' else 3
+                    v = (u >> (4 * n)) & 0xf
+                    if v >= param_base:
+                        nv = v + delta
+                        if nv > 15:
+                            return False
+                        struct.pack_into('<H', nb, off, (u & ~(0xf << (4 * n))) | (nv << (4 * n)))
+                elif kind == 'b1':
+                    v = (u >> 8) & 0xff
+                    if v >= param_base:
+                        nv = v + delta
+                        if nv > 255:
+                            return False
+                        struct.pack_into('<H', nb, off, (u & 0x00ff) | (nv << 8))
+                elif kind == 'w':
+                    if u >= param_base:
+                        nv = u + delta
+                        if nv > 0xffff:
+                            return False
+                        struct.pack_into('<H', nb, off, nv)
+                elif kind == 'lo':
+                    v = u & 0xff
+                    if v >= param_base:
+                        nv = v + delta
+                        if nv > 255:
+                            return False
+                        struct.pack_into('<H', nb, off, (u & 0xff00) | nv)
+                elif kind == 'hi':
+                    v = (u >> 8) & 0xff
+                    if v >= param_base:
+                        nv = v + delta
+                        if nv > 255:
+                            return False
+                        struct.pack_into('<H', nb, off, (u & 0x00ff) | (nv << 8))
+        k += w
+    return True
+
+
+def _rehab_domain(b):
+    """返回重整后的 bytes; 有违例但不可重整 → None; 无违例 → 原样。"""
+    regs, ins, outs = struct.unpack_from('<HHH', b, 0)
+    if ins > regs:
+        return bytes(b)  # 参数帧真非法 — 交旧门拒绑
+    insns = struct.unpack_from('<I', b, 12)[0]
+    try:
+        maxA, ok = _scan_insns(b, insns)
+    except struct.error:
+        maxA, ok = 0, False
+    need_outs = max(outs, maxA)
+    need_regs = max(regs, need_outs)
+    if outs <= regs and need_outs <= outs:
+        return bytes(b)  # 无违例(未知 opcode 交 StubSafe domainBlown 兜底)
+    if not ok:
+        return None  # 有违例但不可解码 — 拒体保持墙
+    nb = bytearray(b)
+    if need_outs > outs:
+        struct.pack_into('<H', nb, 4, need_outs)
+    if need_regs > regs:
+        delta = need_regs - regs
+        if ins > 0 and not _shift_param_slots(nb, delta, regs - ins):
+            return None
+        struct.pack_into('<H', nb, 0, need_regs)
+    return bytes(nb)
 
 
 def read_class_data(d, off):
@@ -276,8 +480,14 @@ def main():
         for (body, fl) in cands:
             b = bytearray(body)
             struct.pack_into('<I', b, 8, 0)  # debug_info_off:进程内存值 → 0
+            rb = _rehab_domain(bytes(b))  # 域重整(2026-12-27 v131 判例): outs>regs
+            # 抬 regs 并平移参数槽——dexdoctor P12 只抬头不挪槽(ins>0 体即腐坏,
+            # v127-133 拒单 8 类全为此族); 不可重整 → None 拒体保持墙
+            if rb is None:
+                continue
+            b = bytearray(rb)
             regs, ins, outs = struct.unpack_from('<HHH', b, 0)
-            if (ins > regs or outs > regs or ((b[6] or b[7]) and not _handlers_ok(bytes(b), dx.type_ids_size))
+            if (ins > regs or ((b[6] or b[7]) and not _handlers_ok(bytes(b), dx.type_ids_size))
                     or _first_insn_reads_uninit(bytes(b))):
                 continue  # 该 dup 候选坏——试下一个(仲裁)
             fixed[idx] = (bytes(b), fl)
@@ -324,6 +534,13 @@ def main():
 
     bodies = {}      # mid -> code_item (re-aligned binding)
     realigned = kept = ambiguous = nofp = 0
+    # 两轮绑定(identity 优先): 2026-12-27 v100 判例 — pm.hashCode 被错位 r2 体
+    # 先到先得占据(run-then-wipe 双 classloader 错位空间),同指纹邻域仲裁把它对
+    # 到 pm.hashCode 的 mid,同 mid 的 memdex1 dump 真身(identity)后被丢弃
+    # (drop the later)→ 装机 VerifyError "this not instance of lz0"。
+    # 修法:第一轮只绑 identity 候选(pick==idx,含 memdex1 idx 同构源与正确 r2 体),
+    # 第二轮才绑 realigned 候选(错位体仅在 mid 空闲时补位)。
+    picks = {}
     for idx in list(fixed):
         b, hflags = fixed[idx]
         ins = struct.unpack_from('<H', b, 2)[0]
@@ -345,20 +562,30 @@ def main():
             # prefer the identity mapping if it is among the candidates
             if idx in near:
                 pick = idx
-        if pick is None:
-            if len(cands) == 1:
-                pick = cands[0]
+        # 2026-12-27 v106 判例:删去"全局唯一指纹远距离对位"分支 —
+        # idx=8978 的 r2 错位怪体(sz0 StateFlow 碎片,真身属别的类)经该分支
+        # 对位到 8975 之外的 pm.hashCode(17953),装机 VerifyError
+        # "this not instance of lz0"。近邻 ±512 之外的对位在 memdex1 dump
+        # 真身库(identity 源)时代风险大于收益 — 保持墙比错绑安全。
         if pick is None:
             ambiguous += 1
             continue
-        if pick == idx:
+        picks[idx] = (pick, b)
+    # 第一轮:identity 绑定(pick == idx)
+    for idx, (pick, b) in picks.items():
+        if pick == idx and idx not in bodies:
+            bodies[idx] = b
             kept += 1
-        else:
-            realigned += 1
+    # 第二轮:realigned 绑定(mid 空闲时补位)
+    for idx, (pick, b) in picks.items():
+        pick, b = picks[idx]
+        if pick == idx:
+            continue  # 已在第一轮处理(无论是否成功占位)
         if pick in bodies:
-            ambiguous += 1  # two bodies claim one mid — drop the later
+            ambiguous += 1  # identity 真身已占位 — 错位体让位
             continue
         bodies[pick] = b
+        realigned += 1
     print('[bodies_to_donor] realigned %d + identity %d (ambiguous %d, no-fingerprint %d, dropped-bad %d)'
           % (realigned, kept, ambiguous, nofp, dropped))
     if not bodies:
