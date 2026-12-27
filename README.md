@@ -62,7 +62,7 @@ Full command reference: [SKILL.md](SKILL.md) §1.
 - **OS**: Linux x64 (current baseline).
 - **Build**: Rust stable (edition 2024).
 - **Runtime**: system `python3`; `java` + dexlib2 jars for repair (sources ship in-repo; absent → the pipeline degrades honestly and reports it, never silently).
-- **trackb/ toolkit** (21 tools: emulator, JNI tracer, synthesizers — sources ship with the repo): heavy deps install user-side via pip; absence = annotation, never failure.
+- **trackb/ toolkit** (28 tools: emulator, JNI tracer, synthesizers — sources ship with the repo): heavy deps install user-side via pip; absence = annotation, never failure.
 
 ## ⚠️ Project status
 

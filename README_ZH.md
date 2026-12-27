@@ -62,7 +62,7 @@ exuvia packed.apk
 - **操作系统**：Linux x64（当前基线）。
 - **构建**：Rust stable（edition 2024）。
 - **运行时**：系统 `python3`；修复线需用户侧 `java` + dexlib2 jar（源码随仓库分发；缺失时流水线**诚实降级并报告**，绝不静默）。
-- **trackb/ 工具箱**（21 件工具：模拟器、JNI tracer、合成器——源码随仓库分发）：重依赖（unicorn、capstone）经 pip 用户侧安装；缺失即注解，绝非失败。
+- **trackb/ 工具箱**（28 件工具：模拟器、JNI tracer、合成器——源码随仓库分发）：重依赖（unicorn、capstone）经 pip 用户侧安装；缺失即注解，绝非失败。
 
 ## ⚠️ 项目状态
 

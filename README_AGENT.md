@@ -21,7 +21,7 @@ Exuvia 是一个**面向 AI Agent 的 Android 通用脱壳 / 修复流水线**�
 - **名字**：Exuvia（蝉蜕）——壳留在原地，代码恢复生命
 - **口号**：*"Separate the shell from what lives inside."*
 
-**项目当前状态（2026-10-22，GitHub `1fdc8df`）：**
+**项目当前状态（2026-12-27，GitHub `a10837c`）：**
 
 - **第一战（脱壳线，360 技术族）**：解密链已全解（变体 RC4 / SM4-CFB / 密钥派生 / 运行时表置换——全链坐标见 §0.5 事实表）；classes.dex 尾容器（1MB 原始 App 代码）的 key 确认为**运行时构造**——静态穷尽（588 RC4 参数组合 + SM4 全模式 + 材料格点全扫 = 0 命中）。这是脱壳线唯一剩余卡点，优先级低：修复线已绕过此需求。
 - **修复战役**：**v12 产物真机双双成功**（12 轮交付、11 个根因、2 个产物、2 次真机成功）——两个不同脱壳器的 dump（56.al 紧凑重排 1.85MB / fulldump 内存展开 4.5MB）经同一修复管线产出均正常运行（Oppo/Android 15+/targetSdk 36）。五重验收门（verify_all.py）+ 修复工具链产品化。
@@ -38,6 +38,8 @@ Exuvia 是一个**面向 AI Agent 的 Android 通用脱壳 / 修复流水线**�
 - 动态采集线 P1（2026-12-24）：exec 真机双轮收口——驱动返回值语义漂移根治 + 扫描调参实证 + 载荷三重身份闭合，见 §0.5.4。
 - 动态采集线 P3（2026-12-24）：E2EE 4.2.1 通信轮真机收口——WiFi 反拨全链 + 守护生命周期动词 + vdex 字节漂移定性，见 §0.5.5。
 - 主动触发线教义（2026-12-24 维护者裁决）：SKILL 1.14.0 入册——战场边界只攻新一代壳、B 内核写触发为主战场（内核侧主动触发为先行者空白）、A 地基不扩兵、C 克隆出册远期备选、D Zygote 永久否决；第一战场 = 抽取族修复战役样本。
+- **🏆 第五战 P5 修复侧闭环毕业（2026-12-27，SKILL 1.16.20–22）**：ajm 无原包方法体供体的端到端修复——交互分级晚 dump 供体法（三轮严格超集）→ ctor 墙合成（六条 ART verify 纪律）→ entry 改写残留语义绕过（gk/l5 判例）→ 修复 APK 装机：协议页滚动→同意 tap→主功能页检测链真实运行→60s 存活零崩溃；维护者收口裁决（斧头可行性毕业，砍树出范围）与工具决策（半斧不工具化）见 §0.5.6。
+- **文档分工定稿（2026-12-27，SKILL 1.16.22）**：SKILL=操作手册（是什么/工具/职责/理念/方法论），AGENT=事实底座（完整理念+战役经验）；判例细节单址 AGENT；README 双语重写（人类文档低密度化+法律声明逻辑链）；§11 战报外迁 CHANGELOG.md（54 条目，SKILL.md 瘦身 95KB）。
 - **§10 采集契约转正（2026-12-25 维护者裁决，SKILL 1.16.0）**：DRAFT v0 → v1——三证齐备（passive 双形态真机毕业 + active 机械链真机走通 + 真壳载荷采集成功）；fence 族知识 3 待验标注同批移除（B2 真机坐实）。
 - **采集→修复→真机一条龙毕业（2026-12-25 深夜）**：race5 双载荷（自采）+ 原包方法体来源经 `exuvia repair` 全管线重修 tosks，真机装机启动主界面全功能渲染零 crash——修复线 v2 战（10 月）后首次全链自采自修；修复通道纪律行为级实证（成品 dex 走位置参数、方法体来源走 --dump，误喂 v1 直接 ClassNotFoundException）；死进程哨兵入引擎（1.16.1，race-002 教训落档）。
 - **🏆 提炼批（2026-12-25，SKILL 1.16.2）**：战利品三件入册——fidelity L0→L6（方法体指纹层 + 全 walk idx-diff 链语义修复，抽取签名 7 连开火 + 池重排弱证据语义）、verify_device.py（第六门真机终验自动化，实弹 PASS）、tools/dexlib/provision.sh（修复线环境供给一条命令）；成熟替代审查先行（jadx diff/diffoscope/androguard 无修复线语义 = 不重造轮子），见 §0.5.6。
@@ -333,8 +335,12 @@ release = 两个平台二进制 + SKILL.md + checksums。**纯文件，无目录
 | sigx.py | APK 签名链证书提取（喂 so_emulator --sig-file） |
 | sm4recon.py | SM4 侦察/解密（GB/T 32907：CFB dec/enc、材料格点/zlib/dex 全偏移扫描、textbook rkexp） |
 | elfrecon.py | 内嵌 ELF 恢复（从 dump/容器里捞完整 ELF） |
-| fidelity.py | dump-vs-reference 保真报告（L0–L5；内部校准用"产业问题"度量） |
-| verify_all.py | **五重验收门**（V1 zip / V2 病理 P0–P11 / V3 dexlib2 严格反编译 / V4 内容残留·多 dex 并集 / V5 apksigtool 验签） |
+| fidelity.py | dump-vs-reference 保真报告（L0–L6，L6=方法体指纹层：identical/mismatch/抽取签名，池重排弱证据语义；内部校准用"产业问题"度量） |
+| verify_all.py | **五重验收门**（V1 zip / V2 病理 P0–P13 / V3 dexlib2 严格反编译 / V4 内容残留·多 dex 并集 / V5 apksigtool 验签） |
+| verify_device.py | **第六门真机终验自动化**（install -r → am start -W → settle 存活探针 → 截图留证 → FATAL 崩溃扫描；响亮退出码，实弹 PASS） |
+| bodies_to_donor.py | 收割体库→修复线 donor 重建器（P5-2：骨架字节保真+尾部三段序追加+三重绑定门——debug 清零/域门/签名对位/首指令未初始化读检测/dup 仲裁；v100–v134 判例链） |
+| covdebt.py | 覆盖率债务结构化（成品 dex→债务 JSON；纯 Python 墙谓词与 Restore.isNopWall 语义逐条对齐；hot 标记=被真代码可达的墙） |
+| upxunpack.py | 纯 Python UPX 壳 ELF 解开器（NRV2B/2D/2E × LE32/8/LE16 九变体 + arm64 过滤器 0x52 逆变换；族 3 实证壳自带 libexec.so 为 stock UPX） |
 | repack.py | 终点合成装配器 v0（§2.1：恢复 DEX + 原 Manifest + 基准资源 → 未签名 APK） |
 | exuvia_repair.py | task.json 协议版修复入口（protocol.md：unpacker ↔ repairer ↔ agent 交换格式 v1.0，pending_decisions 由 agent 填答续跑） |
 | selftest.py | 合成 fixture 自检（零样本纪律） |
@@ -587,7 +593,7 @@ OS 沙箱按平台分文件实现（单一接口 `run_sandboxed(code, args)`）�
 - **已落地（v0.1 内追加）**：洋葱二次分析（`analyze --dex`）、轨道 C 桌面化第一级（`hunt` L2 参数空间搜索器，含变体 RC4 参数）
 - **已落地（修复战役 + 产品化，2026-10）**：修复工具链（trackb/ 内嵌十一件：repair_all/dexdoctor/dexclean/deweave/repair/axmltool/sign2 + 空壳填体四件 hollowfill/jnitrace/trace2smali/so_emulator）+ 五重验收门 + `exuvia repair` 子命令（SKILL §7，--dump 多来源 / StubSafe 契约兜底）——**12 轮真机反馈闭环，v12 双产物真机成功**
 - **已落地（第二战 dex2c，2026-10）**：dex2c 翻译族全链桌面工具链——dexcontainer（尾容器重建）/ jnitrace（--init/--seed-dex/--arms）/ so_emulator emutls TLS 物化 / trace2smali（--sigs-dex，ART 校验三规则）/ verify_all V4 多 dex 并集；闭环 APK 真机确认；SKILL §8 族 2 入册
-- **进行中（P5 ArtMethod 收割战役，2026-12-26）**：无原包生产路径（dump 无有效信息时从运行进程收割方法体重建 donor）——P5-1 收割探针毕业（probe artmethod：特征扫描零指针链 + per-(arch,api) 布局表自证门 + data_ 指针 code_item 自洽收割，4927 体真机实证，SKILL 1.16.3）；P5-2 donor 重建器全链入册（bodies_to_donor 三重绑定门 + dexdoctor P12/P13 两项新病理 + StubSafe 引用审计/寄存器计划/平台 jar oracle 三件 + 探针拒因流/dup 全量发射/双判据自证门 + 冻结收割 SIGSTOP + autoheal 装机验证自动回流，SKILL 1.16.4）。九轮真机迭代战果：全类 dexopt verify 通过 + 5304 真体绑定 + 执行深入 MainActivity.onCreate 链；**未毕业**——残余崩溃候选全部指向 trampoline ctor 族（direct 方法 data_ 恒 0 壳走 entry_point 原生蹦床，内存侧不可达 = 采集契约真实边界，诚实入档非工具缺口）
+- **已毕业（P5 收割战役 + 第五战修复侧闭环，2026-12-26/27）**：无原包生产路径（dump 无有效信息时从运行进程收割方法体重建 donor）——P5-1 收割探针毕业（probe artmethod：特征扫描零指针链 + per-(arch,api) 布局表自证门 + data_ 指针 code_item 自洽收割，4927 体真机实证，SKILL 1.16.3）；P5-2 donor 重建器全链入册（bodies_to_donor 三重绑定门 + dexdoctor P12/P13 两项新病理 + StubSafe 引用审计/寄存器计划/平台 jar oracle 三件 + 探针拒因流/dup 全量发射/双判据自证门 + 冻结收割 SIGSTOP + autoheal 装机验证自动回流，SKILL 1.16.4）。九轮真机迭代战果：全类 dexopt verify 通过 + 5304 真体绑定 + 执行深入 MainActivity.onCreate 链；**第五战镜像供体路线闭环毕业（2026-12-27，SKILL 1.16.20–22）**——交互分级晚 dump 三轮收割 + ctor 墙合成六纪律 + entry 改写残留语义绕过，修复 APK 主功能页真实运行 60s 存活零崩溃（§0.5.6）；残余边界诚实入档：trampoline/entry 改写残留内存侧不可达 = 采集契约真实边界非工具缺口；未走路径的崩溃栈 = 下轮收割指针（T4 权限链，会话执行集=供体集）
 - **其后**：轨道 B 工程化（qiling 适配 JNI 环境）、轨道 C 桌面化第二级（L3 桌面 mini-loader：Unicorn 模拟 linker + JNIEnv 桩）、L2/L3 主交付物化、多 Android 版本适配、evasion、指纹 diff 工具化、更多壳样本回归（修复管线的零样本泛化）、容器解密（低优先级增强）
 - **永久不做**：MCP（社区 contrib）、经验传递机制（哲学级取消）、指纹库自动增长（显式配置 only）、`--baseline` 产品接口、真机/模拟器进验收链（桌面化拍板，2026-10——真机只做最终确认）
 
@@ -621,7 +627,7 @@ OS 沙箱按平台分文件实现（单一接口 `run_sandboxed(code, args)`）�
 | --seed-dex / --arms | jnitrace 自动化：`--seed-dex` 从任意 dump 扫描 clinit sput-object 目标并预置非空（设备真相，可推导）；`--arms`/`--arms-max` 枚举 token 空值守卫（CBZ/CBNZ——设备上环境相关的 JNI 结果）并按翻转集 BFS 递归 fork（v2：翻转臂上的新守卫继续翻，预算 = 翻转 trace 总数，去重 + 耗尽响亮报告） |
 | emutls 契约仿真 | so_emulator 对 `__emutls_get_address`/`__cxa_thread_atexit` 的契约级模拟：TLS 编码字符串离线物化，不再依赖设备 |
 | dexcontainer | 尾容器 dex 重建器（profile 驱动；per-dex sha1+adler oracle，不可能假阳性） |
-| fidelity | dump 与参照的保真报告（L0–L5；内部校准度量） |
+| fidelity | dump 与参照的保真报告（L0–L6，L6=方法体指纹层；内部校准度量） |
 | task.json 协议 | trackb/protocol.md v1.0：unpacker ↔ repairer ↔ agent 的交换格式；pending_decisions 由 agent 填答后续跑（exuvia_repair.py 为入口） |
 | 零学习曲线 | 不依赖历史积累，性能从第一次即峰值 |
 | 结构三次法则 | 新文件/目录/发行物需"同一需要出现三次"的实证 |
