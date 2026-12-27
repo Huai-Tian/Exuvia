@@ -638,6 +638,19 @@ public class StubSafe {
      * own (unused, never-read) params provide k contiguous words after
      * p0, use 3rc over p0..p0+k and const the dummies into p1... Returns
      * null when no candidate fits either plan.
+     *
+     * HONEST BOUNDARY (Battle-5 finding, 2026-12-27): a SuspendLambda-style
+     * super ctor — signature (I, some-continuation-type)V — receives a
+     * ZERO arity dummy under plan B/C. The body is verify-legal but the
+     * runtime arity gate then rejects it (the w21 precedent: a wall passing
+     * arity 0 into the real arity-2 SuspendLambda produced a ClassCastException
+     * at the first invoke). In an obfuscated shell the continuation type is
+     * itself renamed, so deriving the true arity is not generally decidable
+     * here; the practical impact is minimal because any REACHABLE path has
+     * a body-carrying source (the lazy-decrypt shell backfills executed
+     * ctors before first use — Battle-5's tiered dumps carried every
+     * SuspendLambda ctor as true body), and cold paths stay cold. The
+     * contract body remains a survival guarantee, never a semantics one.
      */
     static MethodImplementation synthesizeCtorStub(ClassDef c, Method m,
             Map<String, Map<String, Method>> index,
