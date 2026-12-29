@@ -27,6 +27,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import struct
 import sys
 
@@ -138,6 +139,12 @@ class Tracer:
         self.sent_ctr = 0x51E00000   # sentinel base for primitive JNI results
         self.sent = {}               # sentinel -> producer description
         self.sstatic = {}            # static-object field key -> written token
+        # E2 Chrysalis 判例 2026-12-29：ViewGroup 最小状态机——假世界
+        # getChildCount 恒 0 让翻译体走了真机走不到的分支（decor 孩子
+        # 非零），产出的 JNI 序列含真机死路径（content.getChildAt(0) 链
+        # 上 NPE）。addView 记账，childCount/childAt 反映真值。
+        self.vg_children = {}        # receiver token -> [child tokens]
+        self.vg_fid = {}             # (receiver token, resId) -> content token
         self.null_tokens = set()     # tok() hands these out as 0 (flipped-arm runs)
         self.seed_tokens = set()     # clinit seeds: device-true non-null, never forked
         self.guards = []             # null-guard points on fake tokens (--arms)
@@ -441,7 +448,7 @@ def trace_function(so_path, fn, label='', this_desc='this', max_insn=2000000, ru
         uc.mem_write(JNIF + 8 * slot, struct.pack('<Q', JNIF + 0x800 + 8 * slot))
     this_obj = tr.tok(this_desc)
 
-    def jni_ret(idx, x0, x1, x2, x3):
+    def jni_ret(idx, x0, x1, x2, x3, x4=0):
         nm = JNI_SLOTS[idx] if idx < len(JNI_SLOTS) else f'slot{idx}'
         argd = ''
         ret = 0
@@ -458,14 +465,75 @@ def trace_function(so_path, fn, label='', this_desc='this', max_insn=2000000, ru
             argd = f' cls={owner} "{name}" "{sig}"'
             ret = tr.tok(f'{ID_GETTERS[idx]}:{owner}->{name}{sig}')
         elif idx in VOID_CALLS:
-            argd = f' {tr.desc(x2)}'
-            if idx in (63, 93, 143):  # A variants: x3 = jvalue[] — parse per signature
-                argd += ' args=[' + tr.jvals(x2, x3) + ']'
+            # E2 Chrysalis 判例 2026-12-29：CallNonvirtual* 的参数位是
+            # (obj, clazz=x2, methodID=x3, args=x4)——虚拟/静态调用才是
+            # (obj, mid=x2, args=x3)。旧打印把 clazz 当 mid、methodID 丢失、
+            # A 变体错位读 x3 当 jvalue 数组 → 下游把 super 与 ctor 混为一谈。
+            # 槽位实测：CallNonvirtualVoid{,V,A} = 91/92/93（141-143 是
+            # CallStaticVoid——首次修错区间，trace 复验抓出）。
+            if 91 <= idx <= 93:  # CallNonvirtualVoid{Method,V,A}
+                argd = f' {tr.desc(x2)} mid={tr.desc(x3)}'
+                if idx == 93:
+                    argd += ' args=[' + tr.jvals(x3, x4) + ']'
+            else:  # 61-63 CallVoid, 141-143 CallStaticVoid
+                argd = f' {tr.desc(x2)}'
+                if idx in (63, 143):  # A variants: x3 = jvalue[] — parse per signature
+                    argd += ' args=[' + tr.jvals(x2, x3) + ']'
+                # E2：ViewGroup 状态机——addView 记账（真机孩子数非零，
+                # fake 恒 0 让翻译体走真机死分支）
+                if idx == 63 and 'addView' in tr.desc(x2) and x1:
+                    chld = tr.jvals(x2, x3)
+                    vm = re.search(r'\[(0x[0-9a-f]+)', argd)
+                    if vm:
+                        tr.vg_children.setdefault(x1, []).append(int(vm.group(1), 16))
         elif idx in OBJ_CALLS:
-            argd = f' {tr.desc(x2)}'
-            if idx in (36, 66, 116):
-                argd += ' args=[' + tr.jvals(x2, x3) + ']'
-            ret = tr.tok('ret:' + tr.desc(x2))
+            # 槽位实测：CallNonvirtualObject{,V,A} = 64/65/66（114-116 是
+            # CallStaticObject）；Nonvirtual 返回值 token 挂 mid(x3)
+            if 64 <= idx <= 66:  # CallNonvirtualObject{Method,V,A}
+                argd = f' {tr.desc(x2)} mid={tr.desc(x3)}'
+                if idx == 66:
+                    argd += ' args=[' + tr.jvals(x3, x4) + ']'
+                ret = tr.tok('ret:' + tr.desc(x3))
+            else:  # 34-36 CallObject, 114-116 CallStaticObject
+                argd = f' {tr.desc(x2)}'
+                if idx in (36, 116):
+                    argd += ' args=[' + tr.jvals(x2, x3) + ']'
+                dsc = tr.desc(x2)
+                # E2：ViewGroup 状态机——getChildAt 反映 addView 记账
+                # （越界 = null，真机语义）。args 可能是 sentinel 格式
+                # （0x51E0xxxx）——按 int 解析失败/越界一律 null。
+                if idx == 36 and 'getChildAt' in dsc and x1:
+                    jm = re.search(r'args=\[(0x[0-9a-f]+|-?\d+)', argd)
+                    kids = tr.vg_children.get(x1, [])
+                    if jm:
+                        try:
+                            i = int(jm.group(1), 0)
+                        except ValueError:
+                            i = -1
+                        if 0 <= i < len(kids):
+                            ret = kids[i]
+                            tr.trace.append(f'{nm}({hex(x1)}){argd} -> {hex(ret)} {tr.desc(ret)}')
+                            return ret
+                    tr.trace.append(f'{nm}({hex(x1)}){argd} -> 0 (vg-children miss)')
+                    return 0
+                # E2：窗口结构初始状态——真机上 super.onCreate 后 decor 已
+                # 含 content（childCount=1，非 fake 0）；getDecorView 的
+                # 返回预置该孩子，findViewById(android.R.id.content) 命中
+                # 同一 token（PhoneWindow 结构事实，零样本）
+                if idx == 36 and 'getDecorView' in dsc and x1:
+                    ret = tr.tok('ret:' + dsc)
+                    content = tr.tok('ret:android/view/View->findViewById(I)Landroid/view/View;')
+                    tr.vg_children.setdefault(ret, []).append(content)
+                    tr.vg_fid[(ret, 0x1020002)] = content
+                elif idx == 36 and 'findViewById' in dsc and x1:
+                    jm = re.search(r'args=\[(0x[0-9a-f]+|\d+)\]', argd)
+                    hit = tr.vg_fid.get((x1, int(jm.group(1), 0))) if jm else None
+                    if hit is not None:
+                        ret = hit
+                    else:
+                        ret = tr.tok('ret:' + dsc)
+                else:
+                    ret = tr.tok('ret:' + dsc)
         elif idx in (28, 29, 30):  # NewObject family — tie object to its class
             ret = tr.tok('new:' + tr.desc(x1))
         elif idx == 27:  # AllocObject
@@ -492,14 +560,28 @@ def trace_function(so_path, fn, label='', this_desc='this', max_insn=2000000, ru
                      82, 83, 84, 85, 86, 87, 88, 89, 90,      # primitive CallNonvirtual*
                      117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128,
                      129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140):
-            argd = f' {tr.desc(x2)}'
-            if idx in (39, 42, 45, 48, 51, 54, 57, 60, 69, 72, 75, 78, 81, 84, 87, 90,
-                       119, 122, 125, 128, 131, 134, 137, 140):  # A variants
-                argd += ' args=[' + tr.jvals(x2, x3) + ']'
+            # E2：CallNonvirtual* 参数位 (obj, clazz=x2, mid=x3, args=x4)——
+            # 同 VOID_CALLS 修正；虚拟/静态保持 (obj, mid=x2, args=x3)
+            if 67 <= idx <= 90:  # CallNonvirtual*
+                argd = f' {tr.desc(x2)} mid={tr.desc(x3)}'
+                if idx in (69, 72, 75, 78, 81, 84, 87, 90):  # A variants
+                    argd += ' args=[' + tr.jvals(x3, x4) + ']'
+            else:
+                argd = f' {tr.desc(x2)}'
+                if idx in (39, 42, 45, 48, 51, 54, 57, 60,
+                           119, 122, 125, 128, 131, 134, 137, 140):  # A variants
+                    argd += ' args=[' + tr.jvals(x2, x3) + ']'
             # numeric CALL results steer branches (childCount, getBoolean…):
             # falsy = the cold-start path (fresh Activity launch), which is the
             # path a repaired app must get right. Field reads keep sentinels.
-            ret = 0
+            # E2 exception: getChildCount reflects the vg_children ledger —
+            # the real machine has non-zero children after addView, and a fake
+            # 0 walks the C code down a path the device never takes (dead-branch
+            # JNI sequence → synthesized NPE chain).
+            if idx == 51 and 'getChildCount' in tr.desc(x2) and x1:
+                ret = len(tr.vg_children.get(x1, []))
+            else:
+                ret = 0
         elif 95 <= idx <= 103:  # Get*Field — object gets token, number gets sentinel
             argd = f' {tr.desc(x2)}'
             ret = tr.sentinel('field:' + tr.desc(x2)) if idx >= 96 else tr.tok('field:' + tr.desc(x2))
@@ -551,6 +633,15 @@ def trace_function(so_path, fn, label='', this_desc='this', max_insn=2000000, ru
         elif idx == 167:  # NewStringUTF
             argd = f' "{tr.cstr(x1)}"'
             ret = tr.tok('str:' + tr.cstr(x1))
+        elif idx == 32:  # IsInstanceOf
+            # E2 Chrysalis 判例 2026-12-29：check-cast 的翻译形态直接消费
+            # IsInstanceOf 的 jboolean（!ret 即 ThrowNew(ClassCastException)）。
+            # 假世界对象都是"真身"——返回假 token（低字节 0x00）被 C 端当
+            # JNI_FALSE，check-cast 全线炸异常、trace 从此在异常挂起态乱跑
+            # （getClass 产物被下游当 SharedPreferences）。JNI_TRUE 才是
+            # 假世界语义。打印仍走通用行（trace2smali 侧 IsInstanceOf 在
+            # substantive 过滤表内，不影响合成）。
+            ret = 1
         else:
             ret = tr.tok(f'obj:{nm}')
         if 'Method' in nm and idx not in ID_GETTERS and not argd:
@@ -560,7 +651,8 @@ def trace_function(so_path, fn, label='', this_desc='this', max_insn=2000000, ru
 
     def jni_hook(uc_, addr, size, user):
         idx = (addr - (JNIF + 0x800)) // 8
-        x = [uc_.reg_read(r) for r in (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X3)]
+        x = [uc_.reg_read(r) for r in (UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2,
+                                       UC_ARM64_REG_X3, UC_ARM64_REG_X4)]
         r = jni_ret(idx, *x)
         uc_.reg_write(UC_ARM64_REG_X0, r & 0xFFFFFFFFFFFFFFFF)
         uc_.reg_write(UC_ARM64_REG_PC, uc_.reg_read(UC_ARM64_REG_LR))
@@ -624,7 +716,12 @@ def trace_function(so_path, fn, label='', this_desc='this', max_insn=2000000, ru
     uc.reg_write(UC_ARM64_REG_SP, STACK + STACKSZ - 0x100)
     uc.reg_write(UC_ARM64_REG_TPIDR_EL0, TLS)
 
-    out = [f'=== trace {label or hex(fn)} @ {hex(fn)} ===']
+    # E2 Chrysalis 判例 2026-12-29：this token 由本函数亲手分配（this_obj），
+    # 却从未写进 trace——下游 trace2smali 的 this 识别只能靠 NewLocalRef(L...;)
+    # 行（tosks/OLLVM 形态有、Chrysalis 干净翻译形态没有）→ 字段读 receiver
+    # 落 untracked token → VerifyError "copy1 type=Undefined"。头部直供。
+    out = [f'=== trace {label or hex(fn)} @ {hex(fn)} ===',
+           f'this = {hex(this_obj)}']
 
     if run_init:
         # loaders run DT_INIT_ARRAY then JNI_OnLoad before any native is live;

@@ -199,6 +199,11 @@ const LIFECYCLE: &[&str] = &[
     "onContextMenuClosed", "onMultiWindowModeChanged",
     "onPictureInPictureModeChanged", "onTopResumedActivityChanged",
     "attachBaseContext", "onStartCommand", "onBind", "onUnbind", "onRebind",
+    // E2 Chrysalis 判例 2026-12-29：accessibility/notification-listener 模板
+    // 回调族 + Activity 输入模板（StubSafe.java LIFECYCLE 表逐字镜像，同批）
+    "onAccessibilityEvent", "onInterrupt", "onServiceConnected",
+    "onKeyEvent", "onListenerConnected", "onListenerDisconnected",
+    "dispatchTouchEvent", "onTouchEvent",
 ];
 
 /// 单个发货 dex 的空壳诊断。
@@ -243,23 +248,36 @@ fn detect_hollow(dex_paths: &[PathBuf]) -> Vec<HollowHit> {
     hits
 }
 
-/// 壳 .so 挑选（族 2 翻译体载体）：packed apk 内 assets/ 下、ELF64、
-/// e_machine==183（AArch64——模拟执行臂是 aarch64）的 .so 取最大者。
-/// lib/ 下的是 App 合法 JNI 库（repair.py 外科只剥 assets/），永不入选。
-fn pick_shell_so(packed_apk: &Path, extract_dir: &Path) -> Result<Option<(String, PathBuf)>, String> {
+/// 壳 .so 挑选（族 2 翻译体载体）：候选 = packed apk 内 assets/ 与 lib/
+/// 下的 ELF64、e_machine==183（AArch64——模拟执行臂是 aarch64）.so。
+/// assets/ 取最大者（历史行为：壳把翻译体藏 assets/ 的族系）。assets/
+/// 空缺时按零样本证据甄别 lib/（E2 Chrysalis 判例 2026-12-29：干净加固器
+/// 把翻译体放 lib/<abi>/——标准 Android 实践，与 App 合法 JNI 同区）：
+/// 证据 = .so 含 hollow 触发集宿主类描述符（JNI FindClass 的斜杠形式，
+/// 壳注册 native 必引用）与触发方法名；App 自有 JNI 库不注册生命周期
+/// 覆写（StubSafe 契约：合法 native 生命周期覆写不可能存在），零命中。
+/// 最高分胜出，零分 = 无壳体载体（诚实 None）。
+fn pick_shell_so(
+    packed_apk: &Path,
+    extract_dir: &Path,
+    hits: &[HollowHit],
+) -> Result<Option<(String, PathBuf)>, String> {
     use std::io::Read as _;
     let f = std::fs::File::open(packed_apk)
         .map_err(|e| format!("open packed apk {}: {e}", packed_apk.display()))?;
     let mut zip = zip::ZipArchive::new(f)
         .map_err(|e| format!("packed apk zip: {e}"))?;
-    let mut best: Option<(String, u64)> = None;
+    let mut assets_best: Option<(String, u64)> = None;
+    let mut lib_candidates: Vec<(String, u64)> = Vec::new();
     for i in 0..zip.len() {
         let mut e = zip.by_index(i).map_err(|e2| format!("zip entry #{i}: {e2}"))?;
         let name = match e.name() {
             Ok(n) => n.to_string(),
             Err(_) => continue,
         };
-        if !(name.starts_with("assets/") && name.ends_with(".so")) {
+        let in_assets = name.starts_with("assets/") && name.ends_with(".so");
+        let in_lib = name.starts_with("lib/") && name.ends_with(".so");
+        if !(in_assets || in_lib) {
             continue;
         }
         // ELF64 + AArch64：头 20B 足够判（magic / e_ident[EI_CLASS]=2 /
@@ -275,13 +293,38 @@ fn pick_shell_so(packed_apk: &Path, extract_dir: &Path) -> Result<Option<(String
             continue;
         }
         let size = e.size();
-        if best.as_ref().map(|(_, s)| size > *s).unwrap_or(true) {
-            best = Some((name, size));
+        if in_assets {
+            if assets_best.as_ref().map(|(_, s)| size > *s).unwrap_or(true) {
+                assets_best = Some((name, size));
+            }
+        } else {
+            lib_candidates.push((name, size));
         }
     }
-    let (name, _size) = match best {
-        Some(b) => b,
-        None => return Ok(None),
+    let name = if let Some((n, _)) = assets_best {
+        n
+    } else if !lib_candidates.is_empty() {
+        // E2：assets/ 空缺——lib/ 候选按 hollow 触发集证据打分。
+        // 无触发集（hits 全空 lifecycle 不可能——detect_hollow 只在有
+        // 触发时产出 hit）或全员零分 → None。
+        let lifecycle: Vec<&String> =
+            hits.iter().flat_map(|h| h.lifecycle.iter()).collect();
+        let mut best: Option<(String, usize)> = None;
+        for (n, size) in &lib_candidates {
+            let mut e = zip.by_name(n).map_err(|e2| format!("zip entry {n}: {e2}"))?;
+            let mut buf = Vec::with_capacity(*size as usize);
+            e.read_to_end(&mut buf).map_err(|e2| format!("read {n}: {e2}"))?;
+            let score = shell_so_evidence(&buf, &lifecycle);
+            if score > 0 && best.as_ref().map(|(_, s)| score > *s).unwrap_or(true) {
+                best = Some((n.clone(), score));
+            }
+        }
+        match best {
+            Some((n, _)) => n,
+            None => return Ok(None),
+        }
+    } else {
+        return Ok(None);
     };
     let mut e = zip.by_name(&name).map_err(|e2| format!("zip entry {name}: {e2}"))?;
     let mut buf = Vec::with_capacity(e.size() as usize);
@@ -290,6 +333,34 @@ fn pick_shell_so(packed_apk: &Path, extract_dir: &Path) -> Result<Option<(String
     let out = extract_dir.join("hollowfill-shell.so");
     std::fs::write(&out, &buf).map_err(|e2| format!("write {}: {e2}", out.display()))?;
     Ok(Some((name, out)))
+}
+
+/// lib/ 候选的零样本证据分：hollow 触发集（native+生命周期名——壳翻译
+/// 铁证）宿主类描述符（"Lcls;->..." → FindClass 的斜杠裸形式）在 .so 内
+/// 出现每类 +8，触发方法名出现每个 +1（tie-break）。合法 JNI 库不注册
+/// 生命周期覆写（StubSafe 契约），宿主类字符串零命中 = 零分。
+fn shell_so_evidence(so: &[u8], lifecycle: &[&String]) -> usize {
+    let contains = |needle: &str| -> bool {
+        let n = needle.as_bytes();
+        !n.is_empty() && so.windows(n.len()).any(|w| w == n)
+    };
+    let mut score = 0usize;
+    let mut classes: Vec<&str> = Vec::new();
+    for s in lifecycle {
+        let (cls, mname) = match s.split_once("->") {
+            Some(v) => v,
+            None => continue,
+        };
+        let slashed = cls.trim_start_matches('L').trim_end_matches(';');
+        if !slashed.is_empty() && contains(slashed) && !classes.contains(&slashed) {
+            classes.push(slashed);
+        }
+        let bare = mname.split('(').next().unwrap_or(mname);
+        if !bare.is_empty() && contains(bare) {
+            score += 1;
+        }
+    }
+    score + classes.len() * 8
 }
 
 /// 单 dex 空壳填体（hollowfill.py 四步编排：静态表定位 → jnitrace →
@@ -311,6 +382,26 @@ fn fill_hollow(
         "--out".to_string(),
         abs(out),
     ];
+    // 触发类名单（E2 Chrysalis 判例 2026-12-29：fill set 从"全 dex native"
+    // 收窄为"触发类的全部 native"——native+生命周期名命中 = 壳翻译铁证，
+    // 该类整类翻译（族 3 教义，只补生命周期名会留下次崩点）；触发集之外
+    // 的 native 是 App 原包自带的合法 JNI（实现库仍随包发货，StubSafe
+    /// "合法 native 生命周期覆写不可能存在"契约的反向推论），不填不报
+    /// 残留——混合形态（原包合法 JNI + 壳部分翻译）下全 dex 口径会把
+    /// androidx.graphics.path 的 8 个合法 native 误报成填充失败）。
+    /// 名单由调用方裁决，避免 LIFECYCLE 表第三份拷贝破坏同源纪律。
+    let mut trigger_classes: Vec<&str> = Vec::new();
+    for s in &hit.lifecycle {
+        if let Some((cls, _)) = s.split_once("->") {
+            if !trigger_classes.contains(&cls) {
+                trigger_classes.push(cls);
+            }
+        }
+    }
+    if !trigger_classes.is_empty() {
+        argv.push("--trigger".to_string());
+        argv.push(trigger_classes.join(","));
+    }
     for s in seeds {
         argv.push("--seed-dex".to_string());
         argv.push(abs(s));
@@ -430,11 +521,11 @@ pub fn run_repair(args: &RepairArgs) -> RepairResult {
             }
         } else {
             let work = tools.join("hollowfill-work");
-            let (so_name, so_path) = match pick_shell_so(&args.packed_apk, &work) {
+            let (so_name, so_path) = match pick_shell_so(&args.packed_apk, &work, &hits) {
                 Ok(Some(v)) => v,
                 Ok(None) => {
                     result.error = Some(format!(
-                        "hollow native stubs detected but no shell .so (assets/*.so, ELF64 aarch64) in packed apk; suspects: {}",
+                        "hollow native stubs detected but no shell .so (assets/*.so, or lib/ ELF64 aarch64 carrying the stub-owners' class descriptors) in packed apk; suspects: {}",
                         hits.iter()
                             .flat_map(|h| h.suspects.iter().cloned())
                             .collect::<Vec<_>>()
@@ -783,9 +874,54 @@ mod tests {
             std::io::Write::write_all(&mut zw, b"junk").unwrap();
             zw.finish().unwrap();
         }
-        let (name, path) = pick_shell_so(&apk, &dir.join("x")).unwrap().unwrap();
+        let (name, path) = pick_shell_so(&apk, &dir.join("x"), &[]).unwrap().unwrap();
         assert_eq!(name, "assets/libshell_a64.so");
         assert_eq!(std::fs::metadata(&path).unwrap().len(), 4000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_pick_shell_so_lib_candidate_scored_by_evidence() {
+        // E2 Chrysalis 判例：assets/ 空缺时 lib/ 候选按 hollow 触发集证据
+        // 打分——携带触发类描述符与方法名的翻译体 .so 当选；干净合法 JNI
+        // 库（无生命周期覆写宿主类）零分落选 = None。
+        fn elf_head(machine: u16, total: usize) -> Vec<u8> {
+            let mut v = vec![0u8; total.max(20)];
+            v[0..4].copy_from_slice(b"\x7fELF");
+            v[4] = 2;
+            v[18..20].copy_from_slice(&machine.to_le_bytes());
+            v
+        }
+        let dir = scratch("sopicklib");
+        let apk = dir.join("packed.apk");
+        {
+            let f = std::fs::File::create(&apk).unwrap();
+            let mut zw = zip::ZipWriter::new(f);
+            let opt = zip::write::SimpleFileOptions::default();
+            let mut clean = elf_head(183, 8000); // 合法 JNI 库：无触发类痕迹
+            clean.extend_from_slice(b"androidx.graphics.path dummy padding");
+            zw.start_file("lib/arm64-v8a/libreal.so", opt).unwrap();
+            std::io::Write::write_all(&mut zw, &clean).unwrap();
+            let mut shell = elf_head(183, 4000); // 翻译体：FindClass 痕迹在场
+            shell.extend_from_slice(
+                b"detect/screenshot/MainActivity onCreate onListenerConnected chrysalis");
+            zw.start_file("lib/arm64-v8a/libchrysalis_native.so", opt).unwrap();
+            std::io::Write::write_all(&mut zw, &shell).unwrap();
+            zw.finish().unwrap();
+        }
+        let hits = vec![HollowHit {
+            path: dir.join("classes.dex"),
+            suspects: vec![],
+            lifecycle: vec![
+                "Ldetect/screenshot/MainActivity;->onCreate(Landroid/os/Bundle;)V".to_string(),
+                "Ldetect/screenshot/detection/DetectorNotificationListenerService;->onListenerConnected()V".to_string(),
+            ],
+        }];
+        let (name, _path) =
+            pick_shell_so(&apk, &dir.join("x"), &hits).unwrap().unwrap();
+        assert_eq!(name, "lib/arm64-v8a/libchrysalis_native.so");
+        // 无触发集 = lib/ 证据面为空 = None（干净包不误选 App 合法库）
+        assert!(pick_shell_so(&apk, &dir.join("x"), &[]).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -802,7 +938,7 @@ mod tests {
             std::io::Write::write_all(&mut zw, b"dex\n035\0").unwrap();
             zw.finish().unwrap();
         }
-        assert!(pick_shell_so(&apk, &dir.join("x")).unwrap().is_none());
+        assert!(pick_shell_so(&apk, &dir.join("x"), &[]).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

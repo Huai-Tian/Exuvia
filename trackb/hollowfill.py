@@ -214,7 +214,11 @@ def locate_table(so, wanted):
 # ---------------------------------------------------------------- subprocess
 
 def _run(cmd, what):
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    # errors='replace' — Windows 中文环境 java 子进程输出 GBK，裸 utf-8 decode
+    # 炸 reader 线程（E1 Chrysalis 靶场判例 2026-12-29 第四处漏网：repair_all
+    # 三处已修，本处同族）
+    r = subprocess.run(cmd, capture_output=True, text=True, errors='replace',
+                       timeout=1800)
     if r.returncode != 0:
         raise RuntimeError('%s failed (rc=%d): %s' % (what, r.returncode,
                                                       (r.stderr or r.stdout)[-400:]))
@@ -227,7 +231,9 @@ def _dexlib_dir():
     if not any('baksmali' in j for j in jars) or not any('smali' in j for j in jars):
         raise FileNotFoundError(
             'baksmali/smali jars not found under %s (EXUVIA_DEXLIB)' % d)
-    return d, ':'.join(jars)
+    # pathsep not ':' — Windows java classpath 分隔符是 ';'（E1 判例同族第五处：
+    # repair_all classpath 已修，本处漏网）
+    return d, os.pathsep.join(jars)
 
 
 # ---------------------------------------------------------------- splice
@@ -301,6 +307,15 @@ def main():
                     help='any dump for jnitrace --seed-dex (clinit statics)')
     ap.add_argument('--workdir', help='scratch dir (default: <out>.hf)')
     ap.add_argument('--no-arms', action='store_true', help='skip null-guard arm enumeration')
+    ap.add_argument('--trigger', metavar='CLS[,CLS...]',
+                    help='trigger class descriptors (L...; comma-separated). '
+                         'Given, the fill set narrows to these classes\' full '
+                         'native sets (lifecycle-hit classes = packer-translated '
+                         'by evidence; their whole class was translated); natives '
+                         'of other classes are the app\'s own legal JNI (their '
+                         'implementing .so still ships) — kept, never reported '
+                         'as remaining. Absent, historical behavior: every '
+                         'native method of the dex.')
     args = ap.parse_args()
 
     report = {'filled': None, 'classes': {}, 'located': {}, 'unlocated': [],
@@ -320,6 +335,15 @@ def main():
     dex = open(args.hollow, 'rb').read()
     so = open(args.so, 'rb').read()
     classes = parse_dex_classes(dex)
+    if args.trigger:
+        # E2 Chrysalis 判例：触发类级扩展。fill set = 触发类的全部 native；
+        # 其余类的 native = App 合法 JNI（实现库随包发货），保留不报残留
+        wanted_classes = {c.strip() for c in args.trigger.split(',') if c.strip()}
+        dropped = [c for c in classes if c not in wanted_classes]
+        classes = {c: i for c, i in classes.items() if c in wanted_classes}
+        if dropped:
+            report['notes'].append(
+                'legal-JNI kept (not trigger classes): %s' % ', '.join(dropped))
     if not classes:
         print(json.dumps({'error': 'no-hollow',
                           'detail': 'no native methods found — nothing to fill'}))
@@ -396,8 +420,12 @@ def main():
     _run(['java', '-cp', cp, 'org.jf.smali.Main', 'a', smali_root,
           '-o', args.out], 'smali')
 
-    # 完整性回读：填后产物里 hollow 类不应再有 native 残留
+    # 完整性回读：填后产物里 hollow 类不应再有 native 残留（同触发口径：
+    # 只查本次负责的类——非触发类的 native 是合法 JNI，不在本步责任面）
     remaining = parse_dex_classes(open(args.out, 'rb').read())
+    if args.trigger:
+        wanted_classes = {c.strip() for c in args.trigger.split(',') if c.strip()}
+        remaining = {c: i for c, i in remaining.items() if c in wanted_classes}
     if remaining:
         report['remaining_hollow'] = {c: sorted(i['natives']) for c, i in remaining.items()}
 

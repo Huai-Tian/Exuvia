@@ -124,7 +124,16 @@ public class StubSafe {
             "onCreatePanelMenu", "onPreparePanel", "onMenuOpened", "onPanelClosed",
             "onContextMenuClosed", "onMultiWindowModeChanged",
             "onPictureInPictureModeChanged", "onTopResumedActivityChanged",
-            "attachBaseContext", "onStartCommand", "onBind", "onUnbind", "onRebind"));
+            "attachBaseContext", "onStartCommand", "onBind", "onUnbind", "onRebind",
+            // E2 Chrysalis 判例 2026-12-29：accessibility/notification-listener
+            // 模板回调族 + Activity 输入模板——全是"覆写必须 super 链"的框架
+            // 模板方法（契约合成语义适用）。缺列时整类漏判触发：dex2c 翻译
+            // 了 DetectorNotificationListenerService 但 onListenerConnected/
+            // onListenerDisconnected 不在表 → 类不进触发集 → 不填不报 →
+            // 运行时 bind 即 UnsatisfiedLinkError。
+            "onAccessibilityEvent", "onInterrupt", "onServiceConnected",
+            "onKeyEvent", "onListenerConnected", "onListenerDisconnected",
+            "dispatchTouchEvent", "onTouchEvent"));
 
     /**
      * Nop-wall predicate: the extraction family's gutted body.

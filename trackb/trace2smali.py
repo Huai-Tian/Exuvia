@@ -142,6 +142,13 @@ def synth(trace_path, mname, msig, super_cls, cls=None):
         m = LINE_RE.match(l)
         if m:
             ops.append(m)
+    # E2 Chrysalis 判例：jnitrace 头部直供 this token（干净翻译形态无
+    # NewLocalRef(this) 行——this 识别三源之首选；老 trace 无头行 = None，
+    # 行为不变）
+    this_hint = None
+    hm = re.search(r'^this = (0x[0-9a-f]+)\s*$', '\n'.join(lines), re.M)
+    if hm:
+        this_hint = hm.group(1)
 
     substantive = [m for m in ops if m.group(1) not in
                    ('NewLocalRef', 'NewGlobalRef', 'DeleteLocalRef', 'DeleteGlobalRef',
@@ -165,7 +172,15 @@ def synth(trace_path, mname, msig, super_cls, cls=None):
             if nm0.startswith('CallStatic'):
                 ar0 = na0
             elif nm0.startswith('CallNonvirtual'):
-                ar0 = len(params) + 1
+                # E2 Chrysalis 判例：mid= 行是 ctor/direct 调用（obj+args
+                # 个 scratch），不再是被合成方法自己的 super（params+1）——
+                # 按 params+1 估会低估 cr ctor 的 6 寄存器需求，scratch band
+                # 与常量/token 槽重叠 → 对象搬进 v4 后 'c0:I' 常量又分配 v4
+                # → "copy1 v2<-v4 type=Precise Reference"（int 读对象寄存器）
+                if 'mid=' in m0.group(3):
+                    ar0 = na0 + 1
+                else:
+                    ar0 = len(params) + 1
             else:
                 ar0 = na0 + 1
             max_arity = max(max_arity, ar0)
@@ -174,7 +189,9 @@ def synth(trace_path, mname, msig, super_cls, cls=None):
     rf.next = SCRATCH
     body = []
     notes = []
-    this_addr = None
+    this_addr = this_hint
+    if this_addr:
+        rf.alloc('a' + this_addr)  # reserve identity (mapped to p0 via reg_label)
     alloc_ty = {}    # ret-addr -> class type (AllocObject awaiting <init>)
     ns_ctr = [0]         # null-static-read counter (fresh register keys)
     nullstatic = [None]  # (vreg, field type) of the last null static read
@@ -416,6 +433,43 @@ def synth(trace_path, mname, msig, super_cls, cls=None):
                 arg_labels.append(emit_value(a, ty))
             arg_tys = [cparams[k] if k < len(cparams) else 'I' for k in range(len(arg_labels))]
             if name.startswith('CallNonvirtual'):
+                # E2 Chrysalis 判例：CallNonvirtual 不只 super——干净翻译形态
+                # 的对象构造 = AllocObject + CallNonvirtual*(obj, clazz,
+                # mid=<init>, args)（receiver 是 alloc 对象不是 this）。jnitrace
+                # 现打 mid=；有 mid 且 receiver 非 this → ctor/direct 合成，
+                # 无 mid=（老 trace）保持 super 假设（tosks 行为不变）。
+                midm = re.search(r'\bmid=(\S+)', midtxt)
+                mref = parse_ref(midm.group(1)) if midm else None
+                is_this_recv = this_addr and x1 == this_addr
+                if mref and not is_this_recv:
+                    owner2, mnm2, csig2 = mref
+                    cparams2, cret2 = parse_sig(csig2)
+                    args2 = split_args(argstr) if argstr is not None else []
+                    labels2 = [emit_value(a, cparams2[k] if k < len(cparams2) else 'I')
+                               for k, a in enumerate(args2)]
+                    tys2 = [cparams2[k] if k < len(cparams2) else 'I'
+                            for k in range(len(labels2))]
+                    if mnm2 == '<init>':
+                        ty2 = alloc_ty.get(x1) or owner2
+                        body.append(f'    new-instance {reg_label(x1, ty2)}, {ty2}')
+                        emit_invoke('invoke-direct',
+                                    [(reg_label(x1), ty2)] + list(zip(labels2, tys2)),
+                                    f'{ty2}-><init>{csig2}')
+                    else:
+                        emit_invoke('invoke-direct',
+                                    [(reg_label(x1), owner2)] + list(zip(labels2, tys2)),
+                                    f'{owner2}->{mnm2}{csig2}')
+                    if cret2 != 'V' and mnm2 != '<init>':
+                        r2 = vreg_of(retaddr, cret2)
+                        op2 = ('move-result-object' if cret2.startswith(('L', '['))
+                               else 'move-result')
+                        body.append(f'    {op2} v{r2}')
+                    continue
+                # E2 兜底：super 调用的 receiver 必是 this——this 头行与
+                # NewLocalRef 都缺席的形态（老 trace）靠这里首现识别
+                if this_addr is None and x1.startswith('0x'):
+                    this_addr = x1
+                    rf.alloc('a' + this_addr)
                 pairs = [('p0', 'L')] + [(preg(k + 1), params[k]) for k in range(len(params))]
                 emit_invoke('invoke-super', pairs, f'{super_cls}->{mnm}{csig}')
             elif name.startswith('CallStatic'):
@@ -445,15 +499,49 @@ def render(mname, msig, res, super_cls):
     params, ret = parse_sig(msig)
     if res.get('contract_only'):
         pregs = ', '.join(f'p{k}' for k in range(len(params) + 1))
+        if ret == 'V':
+            tail = '    return-void'
+        else:
+            tail = ('    const/4 v0, 0x0\n' +
+                    ('    return-wide v0' if ret == 'J'
+                     else '    return-object v0' if ret.startswith(('L', '['))
+                     else '    return v0'))
         return '\n'.join([
             f'.method public final {mname}{msig}',
-            '    .locals 0',
+            '    .locals 1',
             f'    invoke-super {{{pregs}}}, {super_cls}->{mname}{msig}',
-            '    return-void',
+            tail,
             '.end method'])
     lines = [f'.method public final {mname}{msig}', f'    .locals {res["n_regs"]}']
     lines += res['body']
-    lines.append('    return-void')
+    if ret == 'V':
+        lines.append('    return-void')
+    else:
+        # E2 Chrysalis 判例 2026-12-29：非 V 返回此前恒 return-void ——
+        # "[0x8] return-void not expected" 拒类（tosks 语料 7 方法全 V 从未
+        # 暴露）。忠实合成：翻译体 C 端 `ret=r[x]; goto done`，x 的最后值
+        # 生产者 = trace 尾的 move-result 家族（super 的 Boolean 被原样返回
+        # = `return super.dispatchTouchEvent(ev)` 的原 Java 语义）；无值
+        # 生产（trace 从未调带返回的 JNI）→ 假世界零值（类型正确）。
+        want_suffix = ('-wide' if ret == 'J'
+                       else '-object' if ret.startswith(('L', '[')) else '')
+        mr = None
+        for l in reversed(res['body']):
+            m2 = re.match(r'\s+move-result(-wide|-object)? (v\d+)\s*$', l)
+            if m2 and (m2.group(1) or '') == want_suffix:
+                mr = m2.group(2)
+                break
+        n = res['n_regs']
+        if mr is not None:
+            lines.append(f'    return{want_suffix} {mr}')
+        elif ret == 'J':
+            lines.append(f'    const-wide/16 v{n}, 0x0')
+            lines.append(f'    return-wide v{n}')
+            lines[1] = f'    .locals {n + 2}'
+        else:
+            lines.append(f'    const/4 v{n}, 0x0')
+            lines.append(f'    return{want_suffix} v{n}')
+            lines[1] = f'    .locals {n + 1}'
     lines.append('.end method')
     return '\n'.join(lines)
 
