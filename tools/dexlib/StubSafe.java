@@ -18,6 +18,8 @@ import org.jf.dexlib2.iface.Method;
 import org.jf.dexlib2.iface.MethodImplementation;
 import org.jf.dexlib2.iface.MethodParameter;
 import org.jf.dexlib2.iface.instruction.Instruction;
+import org.jf.dexlib2.iface.instruction.formats.Instruction35c;
+import org.jf.dexlib2.iface.instruction.formats.Instruction3rc;
 import org.jf.dexlib2.iface.instruction.NarrowLiteralInstruction;
 import org.jf.dexlib2.iface.instruction.ReferenceInstruction;
 import org.jf.dexlib2.iface.instruction.WideLiteralInstruction;
@@ -336,7 +338,38 @@ public class StubSafe {
                                     ((org.jf.dexlib2.iface.reference.TypeReference) r).getType();
                                 }
                             }
-                            if (w > blownNeed) {
+                            // 2026-12-29 Chrysalis-range verdict: comparing
+                            // the SIGNATURE width against registerCount is a
+                            // words-vs-registers confusion for 35c — argument
+                            // slots are word-counted and may REUSE a register
+                            // ({p0,v0,p1,p2,v0} = 5 words in a 4-reg window;
+                            // the ScreenshotDetector original build carries 71
+                            // such legal R8 shapes; StubSafe used to replace
+                            // their TRUE bodies with synthesized junk — the
+                            // E1 audit caught f1/lv0/ws0 ctors and 41 <clinit>
+                            // mangled this way). The domain check that matches
+                            // ART: 35c — every encoded register index must sit
+                            // inside the window; 3rc — start + width must fit
+                            // (a contiguous range genuinely needs the space).
+                            if (insn instanceof Instruction3rc) {
+                                Instruction3rc r3 = (Instruction3rc) insn;
+                                int end = r3.getStartRegister()
+                                        + r3.getRegisterCount();
+                                if (end > impl.getRegisterCount()) {
+                                    blownNeed = Math.max(blownNeed, end);
+                                }
+                            } else if (insn instanceof Instruction35c) {
+                                Instruction35c r35 = (Instruction35c) insn;
+                                int window = impl.getRegisterCount();
+                                int cnt = r35.getRegisterCount();
+                                if (cnt >= 1 && r35.getRegisterC() >= window
+                                        || cnt >= 2 && r35.getRegisterD() >= window
+                                        || cnt >= 3 && r35.getRegisterE() >= window
+                                        || cnt >= 4 && r35.getRegisterF() >= window
+                                        || cnt >= 5 && r35.getRegisterG() >= window) {
+                                    blownNeed = window + 1;
+                                }
+                            } else if (w > blownNeed) {
                                 blownNeed = w;
                             }
                         } catch (RuntimeException e) {

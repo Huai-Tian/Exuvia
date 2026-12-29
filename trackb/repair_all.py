@@ -250,7 +250,9 @@ def main():
     # heavy toolchain jars live user-side (workspace root /tools/dexlib) —
     # same policy as apktool.jar; the git repo ships only source
     repack_dir = os.environ.get('EXUVIA_DEXLIB', '/workspace/tools/dexlib')
-    jars = 'dexlib2-2.5.2.jar:util-2.5.2.jar:guava-31.1-jre.jar:.'
+    # pathsep not ':' — Windows java needs ';' (E1 Chrysalis 靶场实弹判例 2026-12-29:
+    # hardcoded ':' made the whole cp one bogus filename -> ClassNotFoundException)
+    jars = os.pathsep.join(['dexlib2-2.5.2.jar', 'util-2.5.2.jar', 'guava-31.1-jre.jar', '.'])
     have_dexlib = os.path.exists(os.path.join(repack_dir, 'dexlib2-2.5.2.jar'))
     have_restore = have_dexlib and os.path.exists(os.path.join(repack_dir, 'Restore.class'))
     have_stubsafe = have_dexlib and os.path.exists(os.path.join(repack_dir, 'StubSafe.class'))
@@ -290,7 +292,7 @@ def main():
                 nxt = restore_stage_path(args.out, di, si)
                 r = subprocess.run(['java', '-Xmx2g', '-cp', jars,
                                     'Restore', cur, sp, nxt, universe_path],
-                                   cwd=repack_dir, capture_output=True, text=True, timeout=600)
+                                   cwd=repack_dir, capture_output=True, text=True, errors='replace', timeout=600)
                 if r.returncode == 0 and os.path.exists(nxt):
                     os.remove(cur)
                     cur = nxt
@@ -306,7 +308,7 @@ def main():
                 nxt = args.out + '.stage_final%d.dex' % di
                 r = subprocess.run(['java', '-Xmx2g', '-cp', jars,
                                     'StubSafe', cur, nxt],
-                                   cwd=repack_dir, capture_output=True, text=True, timeout=600)
+                                   cwd=repack_dir, capture_output=True, text=True, errors='replace', timeout=600)
                 if r.returncode == 0 and os.path.exists(nxt):
                     os.remove(cur)
                     cleaned = open(nxt, 'rb').read()
@@ -324,7 +326,7 @@ def main():
                 nxt = args.out + '.stage_final%d.dex' % di
                 r = subprocess.run(['java', '-Xmx2g', '-cp', jars,
                                     'Repack', cur, nxt],
-                                   cwd=repack_dir, capture_output=True, text=True, timeout=600)
+                                   cwd=repack_dir, capture_output=True, text=True, errors='replace', timeout=600)
                 if r.returncode == 0 and os.path.exists(nxt):
                     os.remove(cur)
                     cleaned = open(nxt, 'rb').read()

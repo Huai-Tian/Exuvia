@@ -50,21 +50,22 @@ triage station at the pipeline's front door:
                                      while the good entries on the reference
                                      chains (and runtime reflection) survive.
     P12 code_item register domain     — runtime dumps freeze shell-authored
-        ins/outs > registers_size     wall methods whose pseudo-invoke frames
+        ins > registers_size          garbage headers whose pseudo-frames
                                      never passed verification; ART rejects
-                                     the WHOLE dex at open ("Failure to
-                                     verify dex: outs_size (Nd) >
-                                     registers_size (Nd)"). Repair: raise
-                                     registers_size to cover header ins/outs
-                                     in place (u16 only — structure, offsets
-                                     and pool references untouched). The
+                                     the WHOLE dex at open. Repair: raise
+                                     registers_size in place (u16 only —
+                                     structure, offsets and pool references
+                                     untouched). outs_size is EXCLUDED from
+                                     the predicate (2026-12-29 Chrysalis
+                                     range verdict: outs>regs is a legal R8
+                                     shape — 35c slots are word-counted and
+                                     may REUSE a register; raising regs to
+                                     cover outs shifts the param window and
+                                     corrupts every pN off-by-one). The
                                      insns-level variant (header lies low
-                                     while the stream carries a fat invoke)
-                                     is owned by StubSafe's exact dexlib2
-                                     instruction walk downstream — an insns
-                                     byte-scan here once corrupted good
-                                     bodies (v6 y8.n: regs 23→53 shifted the
-                                     param window; 2026-12-26).
+                                     while the stream carries a fat
+                                     invoke) is owned by StubSafe's exact
+                                     dexlib2 instruction walk downstream.
     P13 handler bound to entry insn    — a try/catch handler whose target
                                          address is not a move-exception
                                          (the shell re-materializes bodies
@@ -352,7 +353,20 @@ class Triage:
                     # downstream by StubSafe's dexlib2 instruction walk
                     # (domainBlown → synthesis); this audit owns only the
                     # header, where reading is exact.
-                    target = max(regs, ins, outs)
+                    # 2026-12-29 Chrysalis 靶场判例: outs_size EXCLUDED from
+                    # the violation predicate. outs > regs is a LEGAL R8
+                    # output shape — 35c invoke argument slots are counted
+                    # in WORDS while the register fields may REUSE a slot
+                    # (invoke-direct {p0,v0,p1,p2,v0} = 5 words in a 4-reg
+                    # window; the ScreenshotDetector original build carries
+                    # 71 such methods and runs flawlessly on device).
+                    # Raising regs to cover outs shifts the param window
+                    # (param start = regs - ins) and rewrites every pN
+                    # reference off-by-one — the exact corruption the E1
+                    # audit caught on f1/lv0/ws0 ctors. ins > regs remains a
+                    # hard violation (the incoming window must fit); shell-
+                    # authored garbage headers still trip it.
+                    target = max(regs, ins)
                     if target > regs:
                         out.append((code, regs, target))
             except IndexError:

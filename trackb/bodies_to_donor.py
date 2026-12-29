@@ -109,8 +109,11 @@ def _first_insn_reads_uninit(b):
         reads = [b[18], b[19]]
     elif 0x32 <= op <= 0x37:             # if-test 22t: 读 A,B
         reads = [A4, B4]
-    elif 0x38 <= op <= 0x3d:             # if-test-zero 22t: 读 A
-        reads = [A4]
+    elif 0x38 <= op <= 0x3d:             # if-test-zero 21t: 读 vAA(全字节)
+        # 2026-12-29 Chrysalis 靶场判例: 该族是 21t 单寄存器格式(AA=byte1 整字节),
+        # 非 22t 双半字节——nibble 误读把 if-nez p1(AA=0x14=v20) 解成 v4/v1 两个
+        # "本地寄存器" → 真身被当废体拒绑(zp0.c 唯一 dropped-bad,7825/7826 绑定)。
+        reads = [A8]
     elif 0x44 <= op <= 0x4a:             # aget 族 23x: 读 B(数组),C(下标)
         reads = [b[18], b[19]]
     elif 0x4b <= op <= 0x51:             # aput 族 23x: 读 A(值),B,C
