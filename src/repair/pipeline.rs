@@ -508,11 +508,18 @@ pub fn run_repair(args: &RepairArgs) -> RepairResult {
                 .and_then(|s| s.trim().parse::<usize>().ok()) {
                 result.deweave_restored = n;
             }
-        } else if l.contains("methods merged") {
-            // "…restore: N methods merged from reference" — N sits right
-            // before "methods" (the [restore:dump] prefix adds colons, so
-            // splitting on ':' is unreliable)
-            if let Some(pos) = l.find(" methods merged") {
+        } else if l.contains("body/bodies merged") || l.contains("methods merged") {
+            // Restore.java 现行输出 "restore: N method body/bodies merged, …"
+            // （[restore:dump:…] 前缀带冒号，不能按 ':' 切段）。E1 判例
+            // 2026-12-29：旧匹配串 "methods merged" 是已消亡的格式——格式
+            // 漂移使 contains 永不命中，restore_count 恒 0 而日志明明在
+            // 嫁接（repair-run7：日志 7531 行、JSON 0）。
+            let marker = if l.contains("body/bodies merged") {
+                " method body/bodies merged"
+            } else {
+                " methods merged"
+            };
+            if let Some(pos) = l.find(marker) {
                 let digits: String = l[..pos]
                     .chars()
                     .rev()

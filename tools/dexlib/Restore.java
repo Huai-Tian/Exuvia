@@ -206,13 +206,14 @@ public class Restore {
     }
 
     /**
-     * Hollow = nothing to donate / everything to gain. Applied
-     * SYMMETRICALLY: a target is fillable when hollow; a source body is
-     * donatable only when NOT hollow. The symmetry is the safety proof —
-     * a genuinely trivial method is hollow on both sides, so it can never
-     * be "restored" (a graft would fake the count without changing
-     * semantics), while an extracted shell is hollow on the target side
-     * but carries a real body on the source side.
+     * Hollow = nothing to donate / everything to gain. Applied to the
+     * TARGET side: a hollow target (wall / forwarding shell) is fillable.
+     * The SOURCE side is not shape-gated: a wall-SHAPED donor can be the
+     * carved truth (E1: lone `return-object p0`). Safety comes from the
+     * graft-time gates instead — identical bodies skip (a genuinely
+     * trivial method is hollow on both sides, so it can never be
+     * "restored" / count-faked), a wall-shaped donor only replaces a wall
+     * target, and dangling references reject.
      */
     static boolean isHollowShell(Method m) {
         return isNopWall(m) || isForwardingShell(m);
@@ -246,22 +247,26 @@ public class Restore {
         DexFile src = DexFileFactory.loadDexFile(new File(args[1]), opcodes);
 
         // index the source: class -> sig -> method carrying a donatable body.
-        // Donor-side rejection is by INFORMATION, not shape (finding #11): a
-        // nop wall donates nothing, but a shell-SHAPED one-line delegate is a
-        // genuine body — a wall target is already proof of extraction, so any
-        // non-wall donor body is a strict gain. Shell-bridge impostors are
-        // caught at graft time by the reference-universe gate instead.
+        // EVERY implemented donor method is indexed, wall-shaped ones
+        // included (E1 Chrysalis 靶场判例 2026-12-29: the archive's genuine
+        // one-instruction bodies — a lone `return-object p0` returning
+        // this/a param — are walls by SHAPE but the truth by CONTENT;
+        // indexing them out left the skeleton's const-0 null-feed shipped
+        // and Compose died on the null at attach). Safety moved to the
+        // graft-time gates: identical bodies skip (no fake graft), a
+        // wall-shaped donor only ever replaces a wall target, and
+        // shell-bridge impostors are caught by the reference-universe gate.
         Map<String, Map<String, Method>> srcIdx = new HashMap<>();
         for (ClassDef c : src.getClasses()) {
             for (Method m : c.getMethods()) {
-                if (m.getImplementation() != null && !isNopWall(m)) {
+                if (m.getImplementation() != null) {
                     srcIdx.computeIfAbsent(c.getType(), k -> new HashMap<>())
                           .put(sig(m), m);
                 }
             }
         }
 
-        int restored = 0, skipIdentical = 0, skipUnresolved = 0;
+        int restored = 0, skipIdentical = 0, skipUnresolved = 0, skipWallMismatch = 0;
         List<ClassDef> outClasses = new ArrayList<>();
         for (ClassDef c : in.getClasses()) {
             Map<String, Method> smap = srcIdx.get(c.getType());
@@ -293,6 +298,14 @@ public class Restore {
                     System.out.println("restore-skip-unresolved " + c.getType()
                             + "->" + m.getName() + m.getParameterTypes()
                             + " (donor body references classes outside the shippable set)");
+                    sm = null;
+                }
+                if (sm != null && isNopWall(sm) && !nopWall) {
+                    // a wall-shaped donor fills ONLY wall targets: over a
+                    // no-body stub the graft would clobber a legal native
+                    // declaration (flags come from the donor), and over a
+                    // forwarding shell it would delete a live invoke
+                    skipWallMismatch++;
                     sm = null;
                 }
                 if (sm != null) {
@@ -335,6 +348,7 @@ public class Restore {
         System.out.println("restore: " + restored + " method body/bodies merged"
                 + (skipIdentical > 0 ? ", " + skipIdentical + " identical-skip" : "")
                 + (skipUnresolved > 0 ? ", " + skipUnresolved + " unresolved-ref-skip" : "")
+                + (skipWallMismatch > 0 ? ", " + skipWallMismatch + " wall-over-nonwall-skip" : "")
                 + " -> " + args[2]);
     }
 
@@ -694,6 +708,26 @@ public class Restore {
                 new ImmutableInstruction11x(Opcode.RETURN_WIDE, 0))));
         tgtMethods.add(mk("Lxt/A;", "lonevoid", 1, insns(
                 new ImmutableInstruction10x(Opcode.RETURN_VOID))));
+        // E1 Chrysalis anchors: the packer walls an object getter as a
+        // const-0 null feed while the archive's truth is a lone
+        // `return-object p0` (returns this/param). A wall-shaped donor must
+        // graft over the wall — and must NOT touch a forwarding shell (would
+        // delete the invoke) or a no-body native stub (would clobber the
+        // legal JNI declaration: the graft takes the donor's access flags).
+        tgtMethods.add(new ImmutableMethod("Lxt/A;", "wallnull",
+                Collections.emptyList(), "Ljava/lang/Object;",
+                ACC_PUBLIC_STATIC, Collections.emptySet(), Collections.emptySet(),
+                new ImmutableMethodImplementation(1, insns(
+                        new ImmutableInstruction11n(Opcode.CONST_4, 0, 0),
+                        new ImmutableInstruction11x(Opcode.RETURN_OBJECT, 0)),
+                        Collections.emptyList(), Collections.emptyList())));
+        tgtMethods.add(mk("Lxt/A;", "shellguard", 1, insns(
+                new ImmutableInstruction35c(Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0, nop),
+                new ImmutableInstruction10x(Opcode.RETURN_VOID))));
+        tgtMethods.add(new ImmutableMethod("Lxt/A;", "stubguard",
+                Collections.emptyList(), "V",
+                ACC_PUBLIC_STATIC | 0x100 /* native */,
+                Collections.emptySet(), Collections.emptySet(), null));
 
         List<Method> srcMethods = new ArrayList<>();
         // donors for wall/shell: a real body (3 instructions)
@@ -739,6 +773,19 @@ public class Restore {
         srcMethods.add(mk("Lxt/A;", "lonevoid", 1, insns(
                 new ImmutableInstruction35c(Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0, work),
                 new ImmutableInstruction10x(Opcode.RETURN_VOID))));
+        // E1: wall-shaped genuine donors — a lone return-object (the truth
+        // for a this/param-echo getter) and lone return-voids (must stay
+        // away from the shell and native-stub targets)
+        srcMethods.add(new ImmutableMethod("Lxt/A;", "wallnull",
+                Collections.emptyList(), "Ljava/lang/Object;",
+                ACC_PUBLIC_STATIC, Collections.emptySet(), Collections.emptySet(),
+                new ImmutableMethodImplementation(1, insns(
+                        new ImmutableInstruction11x(Opcode.RETURN_OBJECT, 0)),
+                        Collections.emptyList(), Collections.emptyList())));
+        srcMethods.add(mk("Lxt/A;", "shellguard", 1, insns(
+                new ImmutableInstruction10x(Opcode.RETURN_VOID))));
+        srcMethods.add(mk("Lxt/A;", "stubguard", 1, insns(
+                new ImmutableInstruction10x(Opcode.RETURN_VOID))));
 
         File in = Files.createTempFile("restore-st-in", ".dex").toFile();
         File src = Files.createTempFile("restore-st-src", ".dex").toFile();
@@ -776,10 +823,20 @@ public class Restore {
                 "finding #12: nop-less zero wall must graft from the donor");
         check(firstOpcode(theMethod(od, "Lxt/A;", "lonevoid")) == Opcode.INVOKE_STATIC,
                 "finding #12: lone return-void wall must graft from the donor");
+        Method wn = theMethod(od, "Lxt/A;", "wallnull");
+        check(insnCount(wn) == 1 && firstOpcode(wn) == Opcode.RETURN_OBJECT,
+                "E1: wall-shaped genuine donor (lone return-object p0) must "
+                + "replace the const-0 null-feed wall");
+        check(firstOpcode(theMethod(od, "Lxt/A;", "shellguard")) == Opcode.INVOKE_STATIC,
+                "E1: wall-shaped donor must NOT overwrite a forwarding shell "
+                + "(the invoke survives)");
+        check(theMethod(od, "Lxt/A;", "stubguard").getImplementation() == null,
+                "E1: wall-shaped donor must NOT fill a no-body native stub "
+                + "(the legal JNI declaration stays)");
         System.out.println("Restore --selftest OK: graft e2e "
                 + "(wall+shell grafted, identical skipped, real untouched, "
                 + "shell-delegate donated, bridge ref rejected, boot ref donated, "
-                + "nop-less zero walls grafted)");
+                + "nop-less zero walls grafted, wall-shaped donors gated)");
         System.out.println("Restore --selftest: ALL GREEN");
     }
 }
