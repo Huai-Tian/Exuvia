@@ -1241,6 +1241,78 @@ def test_repair_pipeline():
           'boot/shell counterfeit-proof, orphan junk still dropped')
 
 
+def test_hollow_precheck():
+    """NP4 Dex2C immunity verdict (2026-12-30): hollowfill's 1.9.0 gate
+    assumed native lifecycle stubs are shell-extracted orphans; NP Dex2C
+    ships them as LIVE carriers (the packed .so RegisterNatives-wires them).
+    The precheck answers 'is this repair actually de-shelling anything'
+    across three faces — manifest hijack / shell classes / shell assets —
+    and the pipeline routes on it (immune = keep foreign, keep natives).
+    Four anchors: hijack fires, clean triplet stays clean, a shell-prefix
+    class fires alone, a packer asset fires alone."""
+    import json as _json
+    import os as _os
+    import subprocess as _sp
+    import tempfile as _tf
+    import zipfile as _zf
+    sys.path.insert(0, HERE)
+    import repair
+    assert repair.is_shell_asset('assets/af.bin'), 'af.bin must be a shell asset'
+    script = _os.path.join(HERE, 'hollow_precheck.py')
+    with _tf.TemporaryDirectory() as td:
+        # the dual-attr synthetic manifest: application name=x.y.z.Wrapper,
+        # appComponentFactory=x.y.z.Factory
+        axml = _build_synthetic_axml_dual()
+
+        def run_precheck(manifest, dex_paths):
+            packed = _os.path.join(td, 'packed.apk')
+            with _zf.ZipFile(packed, 'w') as z:
+                z.writestr('AndroidManifest.xml', manifest)
+            out = _sp.run([sys.executable, script, packed] + list(dex_paths),
+                          capture_output=True, text=True)
+            return _json.loads(out.stdout)
+
+        # 1. manifest-hijack face: wrapper/factory classes ship NOWHERE
+        r = run_precheck(axml, [_os.path.join(td, 'noop.dex')])
+        # noop.dex may not exist — precheck tolerates missing/unparseable
+        assert r['shell_detected'] and any(
+            s.startswith('manifest-hijack') for s in r['reasons']), r
+
+        # build the clean ship set: every launch-attr class ships
+        ship = []
+        for desc in ('Lx/y/z/Wrapper;', 'Lx/y/z/Factory;', 'Lcom/example/Real;'):
+            p = _os.path.join(td, 'ship_%s.dex'
+                              % desc.strip('L;').replace('/', '_'))
+            open(p, 'wb').write(_mk_dex(desc))
+            ship.append(p)
+
+        # 2. clean triplet: hijack face clear (classes shipped), no shell
+        # classes, no shell assets -> immunity
+        r2 = run_precheck(axml, ship)
+        assert not r2['shell_detected'] and r2['reasons'] == [], r2
+
+        # 3. shell-class face fires alone: a com.stub.* definition in the
+        # ship set (manifest clean, no shell assets)
+        stub_dex = _os.path.join(td, 'stubapp.dex')
+        open(stub_dex, 'wb').write(_mk_dex('Lcom/stub/StubApp;'))
+        r3 = run_precheck(axml, ship + [stub_dex])
+        assert r3['shell_detected'] and any(
+            s.startswith('shell-classes') for s in r3['reasons']), r3
+
+        # 4. shell-asset face fires alone: a packer fixed-name asset
+        packed_asset = _os.path.join(td, 'packed_asset.apk')
+        with _zf.ZipFile(packed_asset, 'w') as z:
+            z.writestr('AndroidManifest.xml', axml)
+            z.writestr('assets/af.bin', b'x' * 16)
+        out = _sp.run([sys.executable, script, packed_asset] + ship,
+                      capture_output=True, text=True)
+        r4 = _json.loads(out.stdout)
+        assert r4['shell_detected'] and any(
+            s.startswith('shell-assets') for s in r4['reasons']), r4
+    print('hollow precheck OK: hijack fires / clean triplet immune / '
+          'shell-class fires alone / shell-asset fires alone')
+
+
 def test_repair_multi_donor_stage_names():
     """Finding #8 (family-3 爱加密 empirical): the restore loop's temp name
     must be unique per (stage dex, donor source). A dex-only name is shared
@@ -2217,6 +2289,7 @@ if __name__ == '__main__':
     test_sm4recon()
     test_elfrecon()
     test_repair_pipeline()
+    test_hollow_precheck()
     test_repair_multi_donor_stage_names()
     test_restore_forwarding_shell()
     test_donormerge()

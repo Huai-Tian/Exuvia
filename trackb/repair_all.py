@@ -221,6 +221,11 @@ def main():
     ap.add_argument('--key')
     ap.add_argument('--cert')
     ap.add_argument('--keep-shell-classes', action='store_true')
+    # NP4 Dex2C immunity verdict (2026-12-30): no-shell repairs keep foreign
+    # classes — native stubs' reference edges live in the .so, invisible to
+    # per-dex reachability (see the clean stage). Set by the Rust pipeline
+    # when hollow_precheck reports shell_detected=false.
+    ap.add_argument('--immune', action='store_true')
     ap.add_argument('--extra-dex', action='append', metavar='DEX',
                     help='pass-through dex appended AFTER the repaired dump '
                     'dexes as-is (e.g. a trace2smali-synthesized, smali-'
@@ -296,6 +301,21 @@ def main():
             stage_dexes.append(None)   # placeholder keeps the dex order
             continue
         faces[label] = _salvageable_names(dex.referenced_external_names())
+        # NP4 Dex2C immunity verdict (2026-12-30): the foreign-drop exists to
+        # strip SHELL cargo. In a no-shell repair (the hollow_precheck came
+        # back clean — --immune), there IS no shell cargo and the foreign
+        # verdict turns pure downside: dex2c native stubs hold their class
+        # references in the .so's machine code (MainActivity.<clinit> ->
+        # np.dcc.protect.EntryPoint — the RegisterNatives runtime bridge), a
+        # cross-LANGUAGE edge per-dex reachability can never see. Keep all
+        # foreign classes in immune mode; the device is the arbiter.
+        if getattr(args, 'immune', False) and foreign:
+            n_foreign = len(foreign)
+            keep = keep + foreign
+            foreign = []
+            print('[clean:%s] immune: %d foreign class(es) kept — no shell '
+                  'detected, dex2c/native-stub reference edges live in the .so'
+                  % (label, n_foreign))
         drops = [] if args.keep_shell_classes else [i for i, _, _ in shell] + [i for i, _, _ in foreign]
         if drops:
             cleaned = dex.clean(drops)
@@ -451,8 +471,16 @@ def main():
             # layout repack
             if have_stubsafe:
                 nxt = args.out + '.stage_final%d.dex' % di
-                r = subprocess.run(['java', '-Xmx2g', '-cp', jars,
-                                    'StubSafe', cur, nxt],
+                stub_cmd = ['java', '-Xmx2g', '-cp', jars, 'StubSafe', cur, nxt]
+                if getattr(args, 'immune', False):
+                    # NP4 Dex2C immunity: native lifecycle stubs are LIVE
+                    # (the packed .so RegisterNatives-wires them); the
+                    # shell-world super-delegate synthesis would de-native
+                    # them and the runtime registration dies "no native
+                    # method". nop-wall/ctor-stub stay engaged (verifier
+                    # hard rules, shell-independent).
+                    stub_cmd.append('--no-synth')
+                r = subprocess.run(stub_cmd,
                                    cwd=repack_dir, capture_output=True, text=True, errors='replace', timeout=600)
                 if r.returncode == 0 and os.path.exists(nxt):
                     os.remove(cur)

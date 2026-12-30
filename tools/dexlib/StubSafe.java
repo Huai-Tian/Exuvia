@@ -224,16 +224,33 @@ public class StubSafe {
             selftest();
             return;
         }
-        if (args.length < 2) {
-            System.err.println("usage: StubSafe <in.dex> <out.dex> [api]");
+        // NP4 Dex2C immunity (2026-12-30): --no-synth keeps native lifecycle
+        // stubs as-is. The lifecycle synthesis assumes shell-world semantics
+        // (native lifecycle = shell-extracted orphan, the .so is the defense
+        // carrier, de-shelling kills it). In a no-shell repair the stubs are
+        // dex2c LIVE stubs — the packed .so RegisterNatives-wires them at
+        // load; de-naturing them murders the registration ("no native
+        // method"). Position-independent flag; nop-wall/ctor-stub paths are
+        // verifier hard rules and stay engaged.
+        boolean noSynth = false;
+        java.util.List<String> pos = new ArrayList<>();
+        for (String a : args) {
+            if ("--no-synth".equals(a)) {
+                noSynth = true;
+            } else {
+                pos.add(a);
+            }
+        }
+        if (pos.size() < 2) {
+            System.err.println("usage: StubSafe <in.dex> <out.dex> [api] [--no-synth]");
             System.err.println("       StubSafe --selftest   (synthetic ctor-stub anchors)");
             System.exit(2);
         }
-        Opcodes opcodes = args.length > 2
-                ? Opcodes.forApi(Integer.parseInt(args[2]))
+        Opcodes opcodes = pos.size() > 2
+                ? Opcodes.forApi(Integer.parseInt(pos.get(2)))
                 : Opcodes.getDefault();
 
-        DexFile dex = DexFileFactory.loadDexFile(new File(args[0]), opcodes);
+        DexFile dex = DexFileFactory.loadDexFile(new File(pos.get(0)), opcodes);
 
         // index this dex: class -> (sig -> Method), to inspect a stub's
         // super-method when the super class lives in the same dump; plus a
@@ -480,7 +497,19 @@ public class StubSafe {
                     patched.add(m);
                     continue;
                 }
-                MethodImplementation body = synthesizeSuperCall(c, m, index);
+                MethodImplementation body;
+                if (noSynth && nativeStub) {
+                    // immunity verdict: a live dex2c carrier, not a shell
+                    // orphan — the .so's RegisterNatives expects this exact
+                    // native declaration; keep it untouched
+                    keptNative++;
+                    System.out.println("stubsafe: keep-native " + c.getType()
+                            + "." + m.getName()
+                            + " (immune: live dex2c carrier)");
+                    patched.add(m);
+                    continue;
+                }
+                body = synthesizeSuperCall(c, m, index);
                 String tell = nopWall ? " (nop-wall body)" : "";
                 if (body == null) {
                     // super-method is itself abstract/stubbed in-dex: delegate
@@ -524,11 +553,11 @@ public class StubSafe {
         for (ClassDef c : outClasses) {
             pool.internClass(c);
         }
-        pool.writeTo(new org.jf.dexlib2.writer.io.FileDataStore(new File(args[1])));
+        pool.writeTo(new org.jf.dexlib2.writer.io.FileDataStore(new File(pos.get(1))));
         System.out.println("stubsafe: " + synthesized + " method(s) synthesized, "
                 + ctorStubbed + " ctor-stub(s), "
                 + keptNative + " native kept, " + keptNopWall
-                + " nop-wall kept -> " + args[1]);
+                + " nop-wall kept -> " + pos.get(1));
     }
 
     /**

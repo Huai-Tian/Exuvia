@@ -20,6 +20,9 @@ const PY_FILES: &[(&str, &[u8])] = &[
     ("sign2.py", include_bytes!("../../trackb/sign2.py")),
     // 空壳填体四步链（族 2 dex2c：locate → trace → synth → assemble）——
     // hollowfill.py 编排，jnitrace.py 经 importlib 同目录装载 so_emulator.py
+    // hollow_precheck.py：触发门前置（NP4 判例 2026-12-30）——无壳形态
+    // （manifest 完整/无壳类/无壳资产）= dex2c 免疫模式，桩+so 为活体不填
+    ("hollow_precheck.py", include_bytes!("../../trackb/hollow_precheck.py")),
     ("hollowfill.py", include_bytes!("../../trackb/hollowfill.py")),
     ("jnitrace.py", include_bytes!("../../trackb/jnitrace.py")),
     ("trace2smali.py", include_bytes!("../../trackb/trace2smali.py")),
