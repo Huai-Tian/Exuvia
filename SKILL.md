@@ -685,7 +685,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.16.29
+SKILL_VERSION: 1.16.30
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -702,4 +702,5 @@ session_version: 1
 - 1.16.27: E5 Chrysalis 真实 multidex Compose App 毕业（第八战）——905 native 桩跨 4 翻译 dex 全填 + 真机闭环（E5Probe 语义输出 / 进程存活 / 零 FATAL）+ verify_all ALL GREEN + E2 mini 回归 PASS；三大定向缺陷（wide[J/D] 返回链 / 跨类同名 trace 碰撞 / 普查触发模型[.so 描述符证据裁决]）+ ~20 衍生判例 23 轮真机实弹；接口判别静态表→全发货 dex ACC_INTERFACE 普查根治（kotlin.Lazy 误派 = 白屏+转屏 FATAL 同根因两形态，1730 接口 vs 静态表 20）；两条合成范式边界入册（纯 Kotlin 计算图零 JNI 观测 / runCatching 控制流不可恢复——壳强度与修复线能力边界的双向实证）。
 - 1.16.28: E6 Chrysalis hybrid 混合后端毕业（第九战）——靶场 v1.0.0 CVM 越界修复后的补做：hybrid（465 vmp + 347 dex2c 同 .so 双后端）加固真实 App → 修复 → 真机闭环（E5Probe wide 全链真实语义 / 零 FATAL / pid 存活 / verify_all ALL GREEN / E2 mini 回归 PASS）+ PRE-FIX 验收 v1.0.0 真实尺度 vmp 自身可跑；四判例链（跨 repair 污染[工具链 hash 目录幂等共享 + smali_root 不清空 → 2292 残留类含重复 MainActivity 顶替真类] / CVM Throw 死路径[线性解释无 unwind + jnitrace ExceptionCheck 恒 0 → receiver 错乱 iget 跨家族诚实跳过] / skip 后零值生产[definite-assignment] / Object 宽化透传[checkNotNullParameter null 字面量]）；转屏范式边界第二数据点（三调用方形态一致）。
 - 1.16.29: E7 Chrysalis method-extract CHRY 档案毕业（第十战）——白屏范式边界正面突破：CHRY v1 档案（AES-256-GCM，体按 method_idx 键）解密 → 905 真体 donor → restore 嫁接 903 → 真机 E 系九战首次 UI 完整渲染（真 ComposeView + 协议页全文本）+ 转屏三连零 FATAL（runCatching 真体在场）+ E5Probe 真值 + verify_all ALL GREEN + E2 mini 回归 PASS；universe 缺 extra-dex 判例（761/905 系统性误拒，E1 单 dex 无暴露）；场景 B 定案：key 不进 APK，GCM 认证加密对攻击者结构性失效、对加固者可逆（key 即后门）——边界属修复线选择而非绝对能力（合成线受 JNI 观测范式约束，嫁接线无此约束，档案可得时嫁接线首选）。
+- 1.16.30: B1 tosks B 层首战·中场（采集线序列首战）——B 层（内核写触发）真壳破荒：tosks 网络探活防线全谱（connect 114.114.114.114:53 失败即 abort，离线设备启动即死）+ 探活伪造链实战击穿（Android 路由层拦截认知：ENETUNREACH 在路由层 DNAT 不触达，多路由表 fwmark 分表 + 32000 兜底；正确链 = lo 路由 + pref 50 规则 + DNAT + 本地监听 → abort 消失实证）+ 壳逆向坐标全谱（解密 0x96020 弱 XOR/轮询收割 0x95664/.bss 决策字段族）；卡点：样本无签名（META-INF 无 v1 证书）——完整 B2 闭环待有签名原始包；教义补强：环境条件伪造是写触发的前置（反环境防线先于解密链）。
 - Before adapting to a new environment, compare `exuvia --version` against these.
