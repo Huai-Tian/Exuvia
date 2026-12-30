@@ -807,6 +807,52 @@ def _build_synthetic_axml_dual():
     return hdr + pool + se + ee
 
 
+def _build_synthetic_axml_utf8():
+    """Same skeleton as _build_synthetic_axml but the string pool is UTF-8
+    (flags=0x100, aapt2's default output) — the live tosks target's shape that
+    blinded the surgery: every string decoded as garbage, so the application
+    element was never even named."""
+    import struct as _s
+
+    def _u16(v):
+        return _s.pack('<H', v)
+
+    def _u32(v):
+        return _s.pack('<I', v)
+
+    strings = ['application', 'name', 'com.stub.StubApp', 'allowBackup']
+    offsets = []
+    data = b''
+    for sstr in strings:
+        raw = sstr.encode('utf-8')
+        # char-count prefix then byte-count prefix (short u8 form each)
+        enc = bytes([len(sstr)]) + bytes([len(raw)]) + raw + b'\x00'
+        offsets.append(len(data))
+        data += enc
+    strings_start = 28 + 4 * len(strings)
+    pool = (_u16(0x0001) + _u16(28) + _u32(0)  # csize patched below
+            + _u32(len(strings)) + _u32(0) + _u32(0x100) + _u32(strings_start) + _u32(0)
+            + b''.join(_u32(o) for o in offsets) + data)
+    pool = bytearray(pool)
+    _s.pack_into('<I', pool, 4, len(pool))
+    pool = bytes(pool)
+    a1 = _u32(0xFFFFFFFF) + _u32(1) + _u32(2) + _u16(8) + bytes([0, 0x03]) + _u32(2)
+    a2 = _u32(0xFFFFFFFF) + _u32(3) + _u32(0xFFFFFFFF) + _u16(8) + bytes([0, 0x12]) + _u32(0)
+    attrs = a1 + a2
+    body = (_u32(1) + _u32(0xFFFFFFFF)   # line, comment
+            + _u32(0xFFFFFFFF) + _u32(0)  # ns=-1, name=0 ('application')
+            + _u16(20) + _u16(20) + _u16(2) + _u16(0) + _u16(0) + _u16(0)  # attrExt
+            + attrs)
+    se = _u16(0x0102) + _u16(16) + _u32(0) + body  # size patched below
+    se = bytearray(se)
+    _s.pack_into('<I', se, 4, len(se))
+    se = bytes(se)
+    ee = _u16(0x0103) + _u16(16) + _u32(24) + _u32(1) + _u32(0xFFFFFFFF) + _u32(0xFFFFFFFF)
+    total = 8 + len(pool) + len(se) + len(ee)
+    hdr = _u16(0x0003) + _u16(8) + _u32(total)
+    return hdr + pool + se + ee
+
+
 def test_repair_pipeline():
     """The repair pipeline (r30): AXML surgery + the v2 sign round-trip +
     the dexclean classification on a synthetic DEX — all synthetic, zero-sample."""
@@ -850,6 +896,43 @@ def test_repair_pipeline():
     assert surgery3 == [], surgery3
     print('repair pipeline OK: dual launch-attr surgery '
           '(name+appComponentFactory removed, shipped classes kept)')
+
+    # --- A3. UTF-8 string-pool manifests (flags=0x100, aapt2's default):
+    # the live tosks target shipped one and the surgery saw nothing — pool
+    # decoding must follow the flag, and axmltool (the surgery's oracle for
+    # verifying the result) must read UTF-8 pools correctly too.
+    axml_u8 = _build_synthetic_axml_utf8()
+    surgery_u8 = repair.find_manifest_surgery(axml_u8, {'com.example.Real'})
+    assert len(surgery_u8) == 1 and surgery_u8[0][5] == 'com.stub.StubApp', surgery_u8
+    fixed_u8 = repair.apply_surgery(axml_u8, surgery_u8)
+    axu = Axml(fixed_u8)
+    appu = [n for n in axu.tree if n['name'] == 'application'][0]
+    assert all(a['name'] != 'name' for a in appu['attrs']), 'stub attr still present (utf8 pool)'
+    assert any(a['name'] == 'allowBackup' for a in appu['attrs']), 'sibling attr lost (utf8 pool)'
+    print('repair pipeline OK: UTF-8 pool manifest surgery '
+          '(aapt2 flags=0x100 pool, stub removed, sibling kept)')
+
+    # --- A4. the DEX ids spec gate: every pool index operand is u16, so any
+    # *_ids count over 65535 makes the dex silently unloadable through ART's
+    # file-loading path (B1 tosks verdict: the live target's 41MB library dex
+    # carried string_ids=122093 — no log line, the crash pointed at a missing
+    # superclass chain far away from the cause).
+    import repair_all
+    import struct as _s
+    blob = bytearray(112)
+    blob[:4] = b'dex\n'
+    blob[56:60] = _s.pack('<I', 70000)   # string_ids over the cap
+    blob[88:92] = _s.pack('<I', 65536)   # method_ids over the cap
+    over = repair_all.dex_ids_over_limit(bytes(blob))
+    assert over == [('string', 70000), ('method', 65536)], over
+    ok = bytearray(112)
+    ok[:4] = b'dex\n'
+    ok[56:60] = _s.pack('<I', 65535)     # exactly at the cap: legal
+    assert repair_all.dex_ids_over_limit(bytes(ok)) is None
+    assert repair_all.dex_ids_over_limit(b'not a dex at all') is None
+    assert repair_all.dex_ids_over_limit(b'dex\n' + b'\x00' * 40) is None  # short
+    print('repair pipeline OK: ids spec gate (over-limit caught, '
+          'at-cap legal, non-dex/short pass through)')
 
     # --- B. the v2 sign round-trip on a synthetic zip
     buf = io.BytesIO()
@@ -931,7 +1014,19 @@ def test_repair_pipeline():
     dx2 = dexclean.Dex(d_app)
     k2, s2_, f2 = dx2.classify('com.example', [])
     assert len(k2) == 1 and len(s2_) == 0 and len(f2) == 0, (k2, s2_, f2)
-    print('repair pipeline OK: dexclean classification (shell caught, app kept)')
+    # C2. a pure library dex has NO app roots — reachability never crosses a
+    # dex boundary, so bundled libraries survive on the LIB_PREFIXES alone
+    # (B1 tosks verdict: guava's ListenableFuture — androidx concurrent-
+    # futures' backbone — was dropped as "foreign" from a rootless library
+    # dex and the profileinstaller thread died 8s after boot).
+    for desc in ('Lcom/google/common/util/concurrent/ListenableFuture;',
+                 'Lorg/lsposed/hiddenapibypass/HiddenApiBypass;',
+                 'Lorg/jspecify/annotations/Nullable;'):
+        dx3 = dexclean.Dex(_mk_dex(desc))
+        k3, s3, f3 = dx3.classify('detect.screenshot', [])
+        assert len(k3) == 1 and not s3 and not f3, (desc, k3, s3, f3)
+    print('repair pipeline OK: dexclean classification (shell caught, app kept, '
+          'rootless library dex keeps guava/lsposed/jspecify)')
 
 
 def test_repair_multi_donor_stage_names():

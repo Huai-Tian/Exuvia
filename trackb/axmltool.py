@@ -26,6 +26,16 @@ RES_XML_START_ELEMENT = 0x0102
 RES_XML_END_ELEMENT = 0x0103
 
 
+def _pool_u8len(d, p):
+    """UTF-8 string-pool length prefix: u8, or 0x80-escaped u16 big-endian."""
+    n = d[p]
+    p += 1
+    if n & 0x80:
+        n = ((n & 0x7F) << 8) | d[p]
+        p += 1
+    return n, p
+
+
 class Axml:
     def __init__(self, data: bytes):
         self.data = data
@@ -76,18 +86,12 @@ class Axml:
         for so in offsets:
             p = off + data_start + so
             if is_utf8:
-                skip = 1
-                l1 = d[p]
-                clen = l1 & 0x7F
-                if l1 & 0x80:
-                    clen = ((l1 & 0x7F) << 8) | d[p + 1]
-                    skip = 2
-                l2 = d[p + skip]
-                blen = l2 & 0x7F
-                if l2 & 0x80:
-                    blen = ((l2 & 0x7F) << 8) | d[p + skip + 1]
-                    skip += 1
-                raw = d[p + skip + clen:p + skip + clen + blen]
+                # two length prefixes (char count, byte count), each u8 or
+                # 0x80-escaped u16 big-endian; the bytes follow the SECOND one
+                q = p
+                _clen, q = _pool_u8len(d, q)
+                blen, q = _pool_u8len(d, q)
+                raw = d[q:q + blen]
                 enc = 'utf-8'
             else:
                 n = struct.unpack_from('<H', d, p)[0]

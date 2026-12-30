@@ -49,9 +49,11 @@ cross-reference.
 import argparse
 import os
 import re
+import struct
 import subprocess
 import sys
 import zipfile
+from glob import glob
 
 # Boot-classpath packages: resolved by parent-first delegation from the boot
 # image at runtime, so a copy inside a memory dump is pollution, never a
@@ -71,6 +73,25 @@ BOOT_EXEMPT = (
 def is_boot_class(name):
     return (name.startswith(BOOT_PREFIXES)
             and not name.startswith(BOOT_EXEMPT))
+
+
+def dex_ids_over_limit(dex):
+    """The DEX spec's u16 pool-index operand width caps every *_ids count at
+    65535. A dex over the cap loads through ART's in-memory path but the
+    FILE-loading path (any classesN.dex inside an installed APK) silently
+    refuses the whole dex — no log, no exception; every class inside turns
+    ClassNotFound far away from the cause. Returns the over-limit
+    [(name, count)] list, or None when the dex is spec-compliant / not a dex.
+    B1 tosks verdict (2026-12-30): the live target's 41MB library dex carried
+    string_ids=122093 and survived every structural check — only the crash's
+    superclass-chain walk pointed back at it."""
+    if len(dex) < 112 or dex[:4] != b'dex\n':
+        return None
+    names = ('string', 'type', 'proto', 'field', 'method')
+    over = [(nm, struct.unpack_from('<I', dex, o)[0])
+            for nm, o in zip(names, (56, 64, 72, 80, 88))
+            if struct.unpack_from('<I', dex, o)[0] > 65535]
+    return over or None
 
 
 _DEXN_RE = re.compile(r'^classes(\d*)\.dex$')
@@ -387,6 +408,59 @@ def main():
             os.remove(sp)
     if os.path.exists(universe_path):
         os.remove(universe_path)
+
+    # B1 tosks verdict (2026-12-30): the DEX spec's u16 pool-index operand
+    # width caps every *_ids count at 65535. A dumped library dex can exceed
+    # it (the live target's r2: string_ids=122093) — the shell fed it to ART
+    # through the in-memory lenient path, but the FILE-loading path silently
+    # refuses the whole dex: no log line, no exception, the dex just drops out
+    # of dexElements and every class inside turns ClassNotFound with the
+    # crash pointing far away from the cause. Gate every shippable dex before
+    # surgery: over-limit → auto-shard via DexSplit (dexlib2 available),
+    # otherwise a loud structured error — a silently unloadable dex must
+    # never ship.
+    def _dex_ids_over(dex):
+        return dex_ids_over_limit(dex)
+
+    have_dexsplit = have_dexlib and os.path.exists(
+        os.path.join(repack_dir, 'DexSplit.class'))
+    sharded = []
+    for di in range(len(stage_dexes)):
+        label, cleaned, keep = stage_dexes[di]
+        over = _dex_ids_over(cleaned)
+        if not over:
+            continue
+        desc = ', '.join('%s_ids=%d' % (nm, v) for nm, v in over)
+        if not have_dexsplit:
+            raise SystemExit(
+                '[shard:%s] dex ids EXCEED the 65535 spec limit (%s) and the '
+                'DexSplit tool is unavailable under EXUVIA_DEXLIB — this dex '
+                'is silently unloadable as a classesN.dex; shard it first '
+                '(tools/dexlib/DexSplit.java)' % (label, desc))
+        print('[shard:%s] ids exceed the 65535 spec limit (%s) — auto-sharding'
+              % (label, desc))
+        src = args.out + '.over%d.dex' % di
+        open(src, 'wb').write(cleaned)
+        r = subprocess.run(['java', '-Xmx2g', '-cp', jars, 'DexSplit',
+                            src, args.out + '.shard%d_' % di, '4500'],
+                           cwd=repack_dir, capture_output=True, text=True,
+                           errors='replace', timeout=1800)
+        parts = sorted(glob(args.out + '.shard%d_part*.dex' % di))
+        if r.returncode != 0 or not parts:
+            print(r.stdout + r.stderr)
+            raise SystemExit('[shard:%s] DexSplit failed — see output above' % label)
+        for line in [l for l in (r.stdout + '').strip().split('\n') if l.strip()]:
+            print('[shard:%s] %s' % (label, line))
+        os.remove(src)
+        repl = [['%s#part%d' % (label, pi + 1), open(p, 'rb').read(), keep]
+                for pi, p in enumerate(parts)]
+        # keep is inherited per shard: the surgery gate consumes the UNION of
+        # class names and a shard never drops classes — the union is unchanged
+        sharded.append((di, repl))
+        for p in parts:
+            os.remove(p)
+    for di, repl in reversed(sharded):
+        stage_dexes[di:di + 1] = repl
 
     # 2. repair (reuse the module's main flow). The definitive wrapper test
     #    cross-references the UNION of every surviving dex's classes.

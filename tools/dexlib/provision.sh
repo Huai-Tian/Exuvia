@@ -36,8 +36,8 @@ do
 done
 
 CP="dexlib2-2.5.2.jar:util-2.5.2.jar:guava-31.1-jre.jar"
-javac -cp "$CP" Restore.java StubSafe.java DonorMerge.java
-echo "compiled Restore/StubSafe/DonorMerge"
+javac -cp "$CP" Restore.java StubSafe.java DonorMerge.java DexSplit.java
+echo "compiled Restore/StubSafe/DonorMerge/DexSplit"
 
 java -cp "$CP:." DonorMerge --selftest
 echo "provision: ALL GREEN — point EXUVIA_DEXLIB at $(pwd)"

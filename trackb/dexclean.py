@@ -35,6 +35,14 @@ LIB_PREFIXES = (
     'org.slf4j.', 'com.google.protobuf.', 'okhttp3.', 'okio.', 'retrofit2.',
     'io.reactivex.', 'org.reactivestreams.', 'com.squareup.', 'org.json.',
     'android.support.', 'com.android.', 'dalvik.', 'libcore.', 'java.', 'javax.',
+    # B1 tosks verdict (2026-12-30): reachability is PER-DEX — a pure library
+    # dex (the 5.2MB first half of the double-dex region) has no app roots,
+    # so cross-dex references never reach these. androidx's concurrent-futures
+    # rides on guava's ListenableFuture interface; the profileinstaller thread
+    # NoClassDefFoundError'd on it 8s after boot. HiddenApiBypass is the app's
+    # own dependency (E-series veteran); jspecify is the modern nullness
+    # annotation set libraries embed.
+    'com.google.common.', 'org.lsposed.hiddenapibypass.', 'org.jspecify.',
 )
 # shell wrapper stubs seen across the industry (the repair must remove them)
 SHELL_PREFIXES = (

@@ -54,6 +54,16 @@ WRAPPER_PATTERNS = (
 APP_CLASS_ATTRS = ('name', 'appComponentFactory')
 
 
+def _pool_u8len(d, p):
+    """UTF-8 string-pool length prefix: u8, or 0x80-escaped u16 big-endian."""
+    n = d[p]
+    p += 1
+    if n & 0x80:
+        n = ((n & 0x7F) << 8) | d[p]
+        p += 1
+    return n, p
+
+
 def find_manifest_surgery(axml: bytes, dex_classes=None):
     """Locate EVERY wrapper launch attribute on <application>. Returns a list
     of (attr_abs_offset, attr_size, chunk_off, chunk_csize, attr_name, value),
@@ -76,8 +86,16 @@ def find_manifest_surgery(axml: bytes, dex_classes=None):
         if ctype == 0x0001:
             (s_count, _sc, flags, data_start, _ss) = struct.unpack_from('<IIIII', d, off + 8)
             offsets = struct.unpack_from('<%dI' % s_count, d, off + hsize)
+            utf8 = bool(flags & 0x100)
             for so in offsets:
                 p = off + data_start + so
+                if utf8:
+                    # UTF-8 pool entry: char count, byte count (each u8 or
+                    # escaped u16 BE), then the bytes — aapt2's default output
+                    _clen, p = _pool_u8len(d, p)
+                    _blen, p = _pool_u8len(d, p)
+                    strings.append(d[p:p + _blen].decode('utf-8', errors='replace'))
+                    continue
                 n = struct.unpack_from('<H', d, p)[0]
                 if n & 0x8000:
                     n = ((n & 0x7FFF) << 16) | struct.unpack_from('<H', d, p + 2)[0]
