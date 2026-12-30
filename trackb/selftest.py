@@ -1214,6 +1214,30 @@ def test_repair_pipeline():
         assert len(k3) == 1 and not s3 and not f3, (desc, k3, s3, f3)
     print('repair pipeline OK: dexclean classification (shell caught, app kept, '
           'rootless library dex keeps guava/lsposed/jspecify)')
+    # C2b. cross-dex salvage (NP2 Dex-VMP verdict, CVM layer 3): a whole-
+    # foreign dex whose classes OTHER dexes name through their type_ids
+    # reference face is a VM/reflection CARRIER, not junk — per-dex BFS never
+    # crosses a dex boundary (974 stub type-references from six dexes into
+    # NP's 983-class programs carrier; hardcoding the prefix would be
+    # whack-a-mole across every VM vendor's namespace).
+    import repair_all
+    host = dexclean.Dex(_mk_dex('Ldetect/screenshot/App;', extra_types=(
+        'Lnp/proguard/vmp/programs/r7c583b0f0e931c20_136ba1f7f3c2d60a7a;',)))
+    face = host.referenced_external_names()
+    assert 'np.proguard.vmp.programs.r7c583b0f0e931c20_136ba1f7f3c2d60a7a' in face
+    assert 'detect.screenshot.App' not in face   # own definitions never count
+    ev = repair_all.cross_dex_evidence(
+        {'np.proguard.vmp.programs.r7c583b0f0e931c20_136ba1f7f3c2d60a7a',
+         'java.lang.String', 'com.stub.StubApp'},
+        {'classes.dex': repair_all._salvageable_names(face)
+         | {'java.lang.String', 'com.stub.StubApp'}},
+        own_label='classes14.dex')
+    assert list(ev) == ['np.proguard.vmp.programs.r7c583b0f0e931c20_136ba1f7f3c2d60a7a'], ev
+    assert not repair_all.cross_dex_evidence(
+        {'com.junk.Carrier'}, {'classes.dex': {'com.junk.Other'}},
+        own_label='junk.dex')
+    print('cross-dex salvage OK: carrier proven by type_ids face, '
+          'boot/shell counterfeit-proof, orphan junk still dropped')
 
 
 def test_repair_multi_donor_stage_names():
@@ -1364,34 +1388,43 @@ def test_rc4mat():
         print('crypto_recon rc4mat OK: planted material found by the material-space scan')
 
 
-def _mk_dex(class_desc):
+def _mk_dex(class_desc, extra_types=()):
     """Synthetic minimal DEX (1 type, 1 class): header + tables + map_list,
-    with sums computed. Shared by the repair/dexdoctor anchors."""
+    with sums computed. Shared by the repair/dexdoctor anchors.
+    extra_types: descriptor strings placed in type_ids WITHOUT a class_def —
+    the dex names these classes but defines none of them (the cross-dex
+    reference face the NP2 salvage verdict reads)."""
     import struct as st2
     import hashlib as hl
     import zlib
-    strings = [class_desc, '']
+    strings = [class_desc, ''] + list(extra_types)
     hdr = bytearray(0x70)
     hdr[0:8] = b'dex\n035\x00'
-    n_str = 2
-    n_type = 1
+    n_str = len(strings)
+    n_type = 1 + len(extra_types)
     n_cls = 1
     str_ids_off = 0x70
     type_ids_off = str_ids_off + n_str * 4
     class_defs_off = type_ids_off + n_type * 4
     data_off = class_defs_off + n_cls * 32
-    s0_off = data_off
-    s1_off = s0_off + 1 + len(strings[0]) + 1
-    str_blob = (bytes([len(strings[0])]) + strings[0].encode() + b'\x00' + b'\x00')
+    offs = []
+    p = data_off
+    for s in strings:
+        offs.append(p)
+        p += 1 + len(s.encode()) + 1
+    str_blob = b''.join(bytes([len(s.encode())]) + s.encode() + b'\x00'
+                        for s in strings)
     cd = st2.pack('<IIIIIIII', 0, 0, 0xFFFFFFFF, 0, 0xFFFFFFFF, 0, 0, 0)
     map_off = data_off + len(str_blob)
     entries = [(0x0000, 1, 0), (0x0001, n_str, str_ids_off), (0x0002, n_type, type_ids_off),
                (0x0006, n_cls, class_defs_off), (0x1000, 1, map_off)]
     map_list = st2.pack('<I', 5) + b''.join(st2.pack('<HHII', t, 0, c, o) for t, c, o in entries)
     out = bytearray(hdr)
-    out += st2.pack('<I', s0_off)
-    out += st2.pack('<I', s1_off)
+    for o in offs:
+        out += st2.pack('<I', o)
     out += st2.pack('<I', 0)
+    for k in range(len(extra_types)):
+        out += st2.pack('<I', 2 + k)
     out += cd
     out += str_blob
     out += map_list

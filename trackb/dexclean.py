@@ -43,6 +43,14 @@ LIB_PREFIXES = (
     # own dependency (E-series veteran); jspecify is the modern nullness
     # annotation set libraries embed.
     'com.google.common.', 'org.lsposed.hiddenapibypass.', 'org.jspecify.',
+    # NP2 Dex-VMP verdict (2026-12-30): CVM-layer-3 products embed their VM
+    # program classes under per-vendor namespaces (np.proguard.vmp.programs.*
+    # for NP) in whole-carrier dexes; the method stubs live in OTHER dexes.
+    # NOT exempted here — hardcoded prefixes would be whack-a-mole across
+    # every VM vendor. The repair pipeline's cross-dex salvage
+    # (repair_all.cross_dex_evidence) recovers ANY such carrier automatically:
+    # a whole-foreign dex whose class names appear in other dexes' type_ids
+    # reference faces is a carrier, never junk.
 )
 # shell wrapper stubs seen across the industry (the repair must remove them)
 SHELL_PREFIXES = (
@@ -149,6 +157,26 @@ class Dex:
             off = self.class_defs_off + i * 32
             class_idx = struct.unpack_from('<I', self.d, off)[0]
             out.append((class_idx, self.type_name(class_idx, strs), off))
+        return out
+
+    def referenced_external_names(self):
+        """type_ids-referenced class names this dex does NOT define — its
+        cross-dex reference face. type_ids is the static proof of reference:
+        every instruction/signature type flows through it (reference_edges
+        walks declaration level only — an invoke/check-cast in a method body
+        adds a type_ids entry but never a BFS edge). NP2 cross-dex salvage
+        verdict (2026-12-30): a whole-foreign dex whose classes appear in
+        OTHER dexes' faces is a VM/reflection carrier, not junk."""
+        strs = self.strings()
+        defined = {name for _, name, _ in self.class_defs()}
+        out = set()
+        for i in range(self.type_ids_size):
+            (si,) = struct.unpack_from('<I', self.d, self.type_ids_off + i * 4)
+            s = strs[si]
+            if s.startswith('L') and s.endswith(';'):
+                name = s[1:-1].replace('/', '.')
+                if name not in defined:
+                    out.add(name)
         return out
 
     def reference_edges(self):

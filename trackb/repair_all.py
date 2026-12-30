@@ -75,6 +75,42 @@ def is_boot_class(name):
             and not name.startswith(BOOT_EXEMPT))
 
 
+def _salvageable_names(names):
+    """Names that may serve as cross-dex salvage evidence. boot/LIB/SHELL
+    namespaces are excluded on BOTH sides: every app dex references
+    java.lang.Object through type_ids, so an unfiltered face lets any
+    boot-shadow junk dex counterfeit evidence; LIB names keep through
+    LIB_PREFIXES anyway; SHELL definitions are surgery targets, never cargo
+    to rescue."""
+    import dexclean
+    return {n for n in names
+            if not is_boot_class(n)
+            and not n.startswith(dexclean.LIB_PREFIXES)
+            and not n.startswith(dexclean.SHELL_PREFIXES)}
+
+
+def cross_dex_evidence(defs, faces, own_label=None):
+    """NP2 cross-dex salvage verdict (2026-12-30, Dex-VMP — the CVM layer-3
+    target). defs: the CANDIDATE dex's defined class names (a whole-foreign
+    pollution suspect); faces: {label: referenced-external-name set} of the
+    other dexes, pre-filtered by _salvageable_names. Returns {name:
+    [referring labels]} — non-empty means the candidate is a VM/reflection
+    CARRIER other dexes' code names through type_ids (NP stubs reference
+    np.proguard.vmp.programs.* this way: 974 type references from six other
+    dexes into a 983-class carrier; per-dex reachability never crosses a dex
+    boundary, so the salvage must). Hardcoding the prefix would be
+    whack-a-mole across every VM vendor's namespace; the type_ids face is
+    the vendor-neutral proof. Empty evidence confirms junk — dropped whole."""
+    defs = _salvageable_names(defs)
+    out = {}
+    for label, refs in faces.items():
+        if label == own_label:
+            continue
+        for n in defs & refs:
+            out.setdefault(n, []).append(label)
+    return out
+
+
 def dex_ids_over_limit(dex):
     """The DEX spec's u16 pool-index operand width caps every *_ids count at
     65535. A dex over the cap loads through ART's in-memory path but the
@@ -220,6 +256,10 @@ def main():
     # deweave. Dexes with no surviving app classes are dropped whole.
     stage_dexes = []   # (label, cleaned bytes, kept class list)
     weave_log = []
+    pending = []   # whole-foreign dexes whose verdict is DEFERRED — the
+                    # cross-dex salvage evidence needs the reference faces
+                    # of the OTHER dexes, which only exist after they triage
+    faces = {}     # label -> referenced-external-name set (salvage-filtered)
     for label, dump in (e for p in args.dumped for e in expand_dex_inputs(p)):
         # 0. triage the dump — third-party dumps arrive wounded (shell-
         #    sabotaged checksums, wiped map_off, page padding); heal first
@@ -245,9 +285,17 @@ def main():
         boot = [(i, n, o) for i, n, o in keep if is_boot_class(n)]
         app = [(i, n, o) for i, n, o in keep if not is_boot_class(n)]
         if not app and (boot or shell or foreign):
-            print('[clean:%s] app=0 boot=%d shell=%d foreign=%d -> pollution '
-                  'dex dropped whole' % (label, len(boot), len(shell), len(foreign)))
+            # DEFERRED, not dropped: a whole-foreign dex can be a VM/reflection
+            # CARRIER (NP2 Dex-VMP verdict) whose classes the stubs in OTHER
+            # dexes name through type_ids — a boundary per-dex reachability
+            # never crosses. Junk it only when no other dex names it.
+            print('[clean:%s] app=0 boot=%d shell=%d foreign=%d -> whole-dex '
+                  'verdict deferred (cross-dex salvage check)'
+                  % (label, len(boot), len(shell), len(foreign)))
+            pending.append((label, dump, keep, shell, foreign))
+            stage_dexes.append(None)   # placeholder keeps the dex order
             continue
+        faces[label] = _salvageable_names(dex.referenced_external_names())
         drops = [] if args.keep_shell_classes else [i for i, _, _ in shell] + [i for i, _, _ in foreign]
         if drops:
             cleaned = dex.clean(drops)
@@ -268,8 +316,46 @@ def main():
         else:
             print('[deweave:%s] no shell weaving found' % label)
         stage_dexes.append([label, cleaned, keep])
+
+    # deferred whole-dex verdicts — every face now exists, resolve each
+    # pending candidate against the reference evidence
+    slots = [i for i, s in enumerate(stage_dexes) if s is None]
+    for (label, dump, keep, shell, foreign), slot in zip(pending, slots):
+        defs = {n for _, n, _ in keep} | {n for _, n, _ in shell} | {n for _, n, _ in foreign}
+        ev = cross_dex_evidence(defs, faces, own_label=label)
+        if not ev:
+            print('[clean:%s] app=0 -> pollution dex dropped whole '
+                  '(no cross-dex reference evidence)' % label)
+            continue
+        referrers = sorted({l for ls in ev.values() for l in ls})
+        print('[clean:%s] app=0 -> cross-dex CARRIER salvaged: %d class(es) '
+              'referenced by %s — pollution verdict overridden'
+              % (label, len(ev), ', '.join(referrers[:8])
+                 + (' +%d more' % (len(referrers) - 8) if len(referrers) > 8 else '')))
+        # the foreign cargo IS the point — keep it all; the candidate's boot
+        # shadows are dead weight by the standing rule (classify never files
+        # a boot-prefixed name under foreign — LIB_PREFIXES covers java.* and
+        # friends), shell classes keep their standing surgical verdict
+        keep_all = keep + foreign
+        dex = dexclean.Dex(dump)
+        drops = set()
+        if not args.keep_shell_classes:
+            drops.update(i for i, _, _ in shell)
+        drops.update(i for i, n, _ in keep_all if is_boot_class(n))
+        cleaned = dex.clean(sorted(drops)) if drops else dump
+        cleaned, weave_report = deweave.deweave(cleaned)
+        if weave_report:
+            print('[deweave:%s] %s' % (label, '; '.join(weave_report[:2])
+                  + (' (+%d more lines)' % (len(weave_report) - 2) if len(weave_report) > 2 else '')))
+            weave_log.append('== %s ==' % label)
+            weave_log.extend(weave_report)
+        # universe bookkeeping must match what actually ships: the boot
+        # shadows were dropped, so they leave the kept-class list too
+        keep_ship = [(i, n, o) for i, n, o in keep_all if not is_boot_class(n)]
+        stage_dexes[slot] = [label, cleaned, keep_ship]
     if weave_log:
         open(args.out + '.deweave.log', 'w').write('\n'.join(weave_log))
+    stage_dexes = [e for e in stage_dexes if e is not None]
     if not stage_dexes:
         sys.exit('[repair] no app-carrying dex survived triage — nothing to ship')
 
