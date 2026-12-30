@@ -685,7 +685,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.16.34
+SKILL_VERSION: 1.16.35
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -707,4 +707,5 @@ session_version: 1
 - 1.16.32: B1 tosks B 层首战·真壳活靶采集成功（1.16.30 续战）——B 层采集线首次在现役全防线真壳上完成载荷采集：debug 原签名重签（三通道校验过）+ 环境隐藏过全检测 → 壳完整脱壳装载存活；`[anon:dalvik-DEX data]` 映射定位法 + exec-out 管道 dd 直读 → 4+4 区全收 `dex\n039`（226/251 类明文）；B2 抽取证物（n7 墙类载体：MainActivity 10 桩独立 dex 按需装载）；tosks 反 dump 堆抹除实证（320MB+384MB 堆零魔数，唯 DEX data 区存活）；决策位不在 so .bss（双快照零变化）；上靶判例：tosks 回填产品缺陷（DrawScope）+ 抽全类配置触发。
 - 1.16.33: B1 修复线闭环毕业（第十二战·B 层采集→修复全链首闭环）——tosks 真壳收割载荷 → 修复管线 → 装机存活 verify_device 五门 PASS + 20s 长尾稳定；七病理全修（AXML UTF-8 池盲区手术失效 / R 类三无合成补丁 / startup meta-data initializer 节点手术[lab 工具] / DEX ids 64K 静默拒载→DexSplit 入仓+repair_all 自动 shard 门 / 双 dex 容器区[21MB 区 = 5.2MB+16.1MB@0x4ef000，旧收割与 doctor P7 trim 双重漏收根因] / StubSafe 工具链双副本版本坑[缺 35c 修复误杀 TrieNode clinit] / dexclean per-dex 可达性盲区误剔 Guava→8s 后台闪退）；诚实边界：app 自家 25 类 dex2c 抽入 native（Java 真体内存零存在）→ 白屏存活 + 库生态全真体恢复。
 - 1.16.34: B1 修复链完全工程化（1.16.33 续战收尾）——两个 lab 手工步骤入正式管线：**rsynth.py**（R 类三无兜底自动化：dex R 族引用扫描→arsc mini-walker 提取→smali 合成→extra 通道注入；真 arsc 实测 0x7f0c002b 命中；R$styleable 大数族响亮跳过）+ **meta-data 节点手术**（repair.find_dead_meta_surgery/remove_meta_nodes：value="androidx.startup" 窄标记 + definitive 类缺席判据；A5/A6 双锚）；embed.rs 内嵌表补 rsynth.py；**1.16.33 勘误**：emoji2/ProcessLifecycle 两 Initializer 定义实际在 hidden1——当时的"死链"判型是不完整输入集误诊，definitive 判据在完整输入下自洽放行（meta-data 不摘，capability 更完整）；**零 lab 全自动重放**：原始 b1-target2.apk 直入管线（无预手术/无手动 rpatch）→ 13 dex 成品，11 关键类定义齐备 + ids 全合规；**真机补验 PASS**（五门 + 20s 长尾 + 35s 复探稳定，零 lab 形态装机验收收口）。
+- 1.16.35: 回归批次 + 锚过期债清偿——E 系四连真机回归全 PASS（E2 mini/E5/E6/E7——1.16.33/34 大改动对历史毕业能力零回归）；全量 selftest 25 函数首跑抓出 P13 过期锚（1.16.20 v119 判据放宽"界内即可"未同步锚——旧锚断言 must-be-move-exception 时代语义）；锚更新到新语义（合成伤口改界外 0x2E）后 25/25 全绿；锚纪律新形态："判据变≠锚跟"——判据放宽/收紧 commit 必须同步重写合成伤口锚；全量 selftest 升格为战役收尾标准门。
 - Before adapting to a new environment, compare `exuvia --version` against these.

@@ -1502,9 +1502,16 @@ def _mk_dex_bodies(variant):
         c3 += st.pack('<HH', 0x010d, 0x000e)
         c3 += st.pack('<IHH', 0, 2, 0)         # try_item: start 0, 2 insns, handler 0
         if variant == 'try_addr':
-            c3 += bytes([0x01, 0x7f, 0x00, 0x00, 0x01])  # list=1; size=-1; type=0; typed addr=0; catch_all=1(BAD)
+            # catch_all=0x2E: OUT-OF-RANGE addr (insns_size=2 -> legal addr<2;
+            # 0x2E*2 >= 4) — the v119-verdict P13 shape: mangled handler
+            # addresses are judged by RANGE (the old must-be-move-exception
+            # predicate was over-strict and mass-cleartried real bodies);
+            # repair path 1 patches it to the legal typed target 0.
+            c3 += bytes([0x01, 0x7f, 0x00, 0x00, 0x2e])
         else:
-            c3 += bytes([0x01, 0x00, 0x01])              # list=1; size=0; catch_all=1(BAD)
+            # pure catch-all (size=0) with the BAD out-of-range addr — no
+            # legal target anywhere; repair path 3 clears the tries count.
+            c3 += bytes([0x01, 0x00, 0x2e])
         # 4-align c3 (spec: try_items follow a 4-aligned insns end; the audit
         # rounds insns_end up — an unaligned c3 shifts the handler read off
         # the list_size byte)
@@ -1756,19 +1763,20 @@ def test_dexdoctor():
     assert diffs == [ci, ci + 2], 'P12 repair must touch ONLY the regs byte, diffs=%s' % diffs
     assert st.unpack_from('<H', healed, ci) == (5,), 'regs must be raised to cover ins=5'
 
-    # P13 (addr-patch path): catch_all_addr=1 (points at return-void — the
-    # entry-merge pathology) with a LEGAL typed anchor at addr 0 in the same
-    # handler. Repair path 1 patches 1 -> 0 in place.
+    # P13 (addr-patch path): catch_all=0x2E (OUT-OF-RANGE — v119 verdict:
+    # the legality predicate is target-in-range, not must-be-move-exception)
+    # with a LEGAL typed anchor at addr 0 in the same handler. Repair path 1
+    # patches 0x2E -> 0 (the legal target) in place.
     d13a = _mk_dex_bodies('try_addr')
     t = dexdoctor.Triage(d13a).diagnose()
     assert any(i.startswith('P13') for i in t.issues), 'P13 addr-path not detected: %s' % t.issues
     healed = t.fix()
     post = dexdoctor.Triage(healed).diagnose()
     assert not any(i.startswith('P13') for i in post.issues), 'P13 addr-path residual: %s' % post.issues
-    # the single catch-all byte 1 -> 0 (beyond the recomputed checksum header)
+    # the single catch-all byte 0x2e -> 0 (beyond the recomputed checksum header)
     diffs = [k for k in range(32, len(d13a)) if healed[k] != d13a[k]]
     assert len(diffs) == 1, 'addr patch must change exactly 1 byte, diffs=%s' % diffs
-    assert healed[diffs[0]] == 0 and d13a[diffs[0]] == 1, 'the changed byte must be the bad catch_all 1->0'
+    assert healed[diffs[0]] == 0 and d13a[diffs[0]] == 0x2e, 'the changed byte must be the bad out-of-range catch_all 0x2e->0'
 
     # P13 (cleartries path): a pure size=0 catch-all with the BAD addr and no
     # legal anchor anywhere — repair path 3 zeroes the tries count (honest
