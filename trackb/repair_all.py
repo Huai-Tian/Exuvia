@@ -125,6 +125,36 @@ def restore_stage_path(out, di, si):
     return '%s.stage_next%d_%d.dex' % (out, di, si)
 
 
+def _dex_class_names(data):
+    """DEX bytes -> 全部类描述符（L 形式）。
+
+    E7 判例（2026-12-30，method-extract 多 dex App 系统性误拒）：extra-dex
+    通道原样进成品，它的类（kotlin/androidx 全家桶所在的主库 dex）是 donor
+    体的合法引用目标——universe 缺 extra = 跨 dex 引用被误判 packer bridge
+    拒嫁（E1 单 dex 时代无暴露；E7 实证：Intrinsics 在 extra，copy/equals
+    等体的 checkNotNull 引用全被 restore-skip-unresolved 吞掉）。
+    纯 struct 硬解（同 hollowfill.scan_interfaces 模式，改则同改）。"""
+    if data[:4] != b'dex\n':
+        return []
+    import struct as _s
+    sids = _s.unpack_from('<I', data, 0x3c)[0]
+    tids = _s.unpack_from('<I', data, 0x44)[0]
+    n, off = _s.unpack_from('<II', data, 0x60)
+
+    def sget(i):
+        p = _s.unpack_from('<I', data, sids + i * 4)[0]
+        while data[p] & 0x80:
+            p += 1
+        p += 1
+        return data[p:data.index(b'\x00', p)].decode('utf-8', 'replace')
+
+    out = []
+    for ci in range(n):
+        ti = _s.unpack_from('<I', data, off + ci * 32)[0]
+        out.append(sget(_s.unpack_from('<I', data, tids + ti * 4)[0]))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('packed')
@@ -280,6 +310,14 @@ def main():
         for _, _, keep in stage_dexes:
             for _, n, _ in keep:
                 uf.write(n + '\n')
+        # E7 判例：extra-dex 通道原样进成品（ship as-is），其类是 donor 体
+        # 的合法引用目标——kotlin/androidx 全家桶就在这里（L-dex 主库）。
+        # universe 缺它们 = 跨 dex 引用误判 packer bridge → 761/905 体被
+        # restore-skip-unresolved 吞（E1 单 dex 无暴露，E7 多 dex 首炸）。
+        for d in (args.extra_dex or []):
+            if os.path.exists(d):
+                for cn in _dex_class_names(open(d, 'rb').read()):
+                    uf.write(cn + '\n')
 
     if have_dexlib:
         for di, (label, cleaned, keep) in enumerate(stage_dexes):
