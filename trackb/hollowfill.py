@@ -38,6 +38,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -618,6 +619,17 @@ def main():
                 report['notes'].append('%s %s' % (cls, line))
 
     # 4. assemble：baksmali → splice → smali
+    # E6 判例（跨 repair 污染，真机实证 2026-12-30）：pipeline 的 workdir
+    # （tools/hollowfill-work，embed.rs 工具链 hash 目录）同版本幂等——
+    # E5-23/E2-mini/E6 三次 repair 共享同一 Temp 空间；smali_root 若含前次
+    # 残留（makedirs exist_ok 不清空），smali a 会把全目录编进产物——E6 的
+    # filled_0.dex 曾混入前次 2292 个类，含一个重复 MainActivity 定义，
+    # ART 按 dex 序先解析污染版（tosks 混淆父类），顶替真类 → 探针静默无
+    # 输出而 UI 照常（假类同为 ScreenshotDetector 旧修复版）。assemble 的
+    # 输入必须严格 = 本次 baksmali+splice 产物：baksmali 前先清空 smali_root。
+    if os.path.exists(smali_root):
+        shutil.rmtree(smali_root)
+    os.makedirs(smali_root)
     _run(['java', '-cp', cp, 'org.jf.baksmali.Main', 'd', args.hollow,
           '-o', smali_root], 'baksmali')
     total_rep = total_add = 0

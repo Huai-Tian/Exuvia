@@ -685,7 +685,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.16.27
+SKILL_VERSION: 1.16.28
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -700,4 +700,5 @@ session_version: 1
 - 1.16.25: E3 Chrysalis dex-vmp 判型首战——CVM 谱系分层（指令编码级 vs 二进制解释器级）+ 两判型判据（stub VA 分布 / trace 同形性）+ 修复线对指令编码级 CVM 免疫实证（零代码改动 18/18 填体真机 PASS）。
 - 1.16.26: E4 Chrysalis --verify-integrity 毕业——签名绑定防御对修复线结构性失效实证（绑定锚在壳自己的运行时里，摘壳=防御与执行点同灭）：加固原包真机 PASS（绑定完整）+ 修复版（fresh cert+内容改动，pins 全失配）真机 PASS（surgery 摘 factory → .so 无人加载 → 绑定检查永不执行）；残留 integrity.v1(48B)+dormant .so 无害。E1-E4 四战全毕业总账：E1 五缺陷+E2 十一缺陷全修、E3/E4 零缺陷免疫实证。
 - 1.16.27: E5 Chrysalis 真实 multidex Compose App 毕业（第八战）——905 native 桩跨 4 翻译 dex 全填 + 真机闭环（E5Probe 语义输出 / 进程存活 / 零 FATAL）+ verify_all ALL GREEN + E2 mini 回归 PASS；三大定向缺陷（wide[J/D] 返回链 / 跨类同名 trace 碰撞 / 普查触发模型[.so 描述符证据裁决]）+ ~20 衍生判例 23 轮真机实弹；接口判别静态表→全发货 dex ACC_INTERFACE 普查根治（kotlin.Lazy 误派 = 白屏+转屏 FATAL 同根因两形态，1730 接口 vs 静态表 20）；两条合成范式边界入册（纯 Kotlin 计算图零 JNI 观测 / runCatching 控制流不可恢复——壳强度与修复线能力边界的双向实证）。
+- 1.16.28: E6 Chrysalis hybrid 混合后端毕业（第九战）——靶场 v1.0.0 CVM 越界修复后的补做：hybrid（465 vmp + 347 dex2c 同 .so 双后端）加固真实 App → 修复 → 真机闭环（E5Probe wide 全链真实语义 / 零 FATAL / pid 存活 / verify_all ALL GREEN / E2 mini 回归 PASS）+ PRE-FIX 验收 v1.0.0 真实尺度 vmp 自身可跑；四判例链（跨 repair 污染[工具链 hash 目录幂等共享 + smali_root 不清空 → 2292 残留类含重复 MainActivity 顶替真类] / CVM Throw 死路径[线性解释无 unwind + jnitrace ExceptionCheck 恒 0 → receiver 错乱 iget 跨家族诚实跳过] / skip 后零值生产[definite-assignment] / Object 宽化透传[checkNotNullParameter null 字面量]）；转屏范式边界第二数据点（三调用方形态一致）。
 - Before adapting to a new environment, compare `exuvia --version` against these.

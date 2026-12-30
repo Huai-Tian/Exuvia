@@ -310,7 +310,15 @@ def synth(trace_path, mname, msig, super_cls, cls=None, static=False):
                 psl = (0 if static else 1) + sum(
                     2 if t in WIDE else 1 for t in params[:pos])
                 pty = params[pos]
-                if pty == ty or pty == 'Ljava/lang/Object;':
+                # E6 判例（真机 NPE at AgreementCompose, 2026-12-30）：调用点
+                # 参数类型是 Object 宽化载体（Intrinsics.checkNotNullParameter
+                # (Object,String) 对 onAgree 形参的判 null 序言）——ty=Object
+                # ≠ pty=Function0，E5 的精确匹配两通道全落空 → null 字面量
+                # 烧进合成体 → checkNotNullParameter(null,"onAgree") 启动即
+                # 崩。位置严格对位 + ty 是 Object + 形参对象族 = 宽化透传
+                # 放行（真值在真机形参里，透传永远比 null 字面量保真）。
+                if pty == ty or pty == 'Ljava/lang/Object;' or \
+                        (ty == 'Ljava/lang/Object;' and pty.startswith(('L', '['))):
                     return f'p{psl}'
             # E5 判例（真机 NPE at Arrays.asList）：数组形参的 null =
             # 字面量数组烧在翻译体里未被 JNI 生产（arrayOf("L") 类常量）。
@@ -611,6 +619,31 @@ def synth(trace_path, mname, msig, super_cls, cls=None, static=False):
                 continue
             owner, fname, fsig = ref
             r = vreg_of(retaddr, fsig)
+            # E6 判例（真机 VerifyError 2026-12-30）：jnitrace 假世界 Throw
+            # 不置 pending 异常（ExceptionCheck 恒 0）→ 翻译体继续执行真机
+            # 不可达的死路径，死路径里字段访问的 receiver 是 Throw 后的垃
+            # 圾寄存器态（实证：IllegalStateException 对象读 SuspendLambda
+            # 的 L$6 状态字段）。receiver 静态类型与字段宿主跨"顶层包家族"
+            # （Ljava/… 异常 vs Ldetect/… App 类）= 死路径铁证 → 本条 iget
+            # 诚实跳过（寄存器留零值；真机永不执行此路径，跳过即保真）。
+            # 同家族放行——子类实例读父类声明字段是合法形态，不误伤。
+            _rty = alloc_ty.get(x1) or rf.reg_ty.get(rf.map.get('a' + x1))
+            if _rty and _rty != owner and _rty != 'Ljava/lang/Object;' \
+                    and _rty.split('/', 1)[0] != owner.split('/', 1)[0]:
+                notes.append(f'GetField receiver {_rty} foreign to owner {owner} '
+                             f'(post-Throw dead path) — skipped')
+                # E6 续判例（[0x37] copy1 vN<-vM type=Undefined）：iget 跳过但
+                # 产物寄存器已被 vreg_of 绑址（下游死路径消费点按地址查它）
+                # ——未生产寄存器 = verifier 的 definite-assignment 拒绝。
+                # emit 零值生产（const/4 位域纪律同 E5：r>15 升 const），
+                # 死路径不可达，值永不真消费。
+                if fsig in WIDE:
+                    body.append(f'    const-wide/16 v{r}, 0x0')
+                elif r > 15:
+                    body.append(f'    const v{r}, 0x0')
+                else:
+                    body.append(f'    const/4 v{r}, 0x0')
+                continue
             op = ('iget-object' if fsig.startswith(('L', '['))
                   else 'iget-wide' if fsig in WIDE
                   else 'iget-boolean' if fsig == 'Z'
@@ -655,6 +688,14 @@ def synth(trace_path, mname, msig, super_cls, cls=None, static=False):
             if not ref:
                 continue
             owner, fname, fsig = ref
+            # E6 判例对称防御：SetField 死路径 receiver 同样错乱（Throw 后
+            # iput 到异常对象上）——跨家族判定同 Get 分支，见上注释。
+            _rty = alloc_ty.get(x1) or rf.reg_ty.get(rf.map.get('a' + x1))
+            if _rty and _rty != owner and _rty != 'Ljava/lang/Object;' \
+                    and _rty.split('/', 1)[0] != owner.split('/', 1)[0]:
+                notes.append(f'SetField receiver {_rty} foreign to owner {owner} '
+                             f'(post-Throw dead path) — skipped')
+                continue
             rv = emit_value(val, fsig)
             op = ('iput-object' if fsig.startswith(('L', '['))
                   else 'iput-wide' if fsig in WIDE
