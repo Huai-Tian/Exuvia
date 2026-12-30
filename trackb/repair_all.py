@@ -473,6 +473,18 @@ def main():
         manifest = repair.apply_surgery(manifest, surgery)
     else:
         print('[surgery] no wrapper launch attribute found')
+    # B1 tosks verdict (2026-12-30): the InitializationProvider declares its
+    # Initializer classes via <meta-data value="androidx.startup"> and
+    # AppInitializer reflectively Class.forName's each one — a node whose
+    # class ships nowhere kills the provider install before any app code
+    # runs. Deleting the node degrades the capability, never crashes; the
+    # narrow marker match keeps third-party meta-data untouched.
+    meta_hits = repair.find_dead_meta_surgery(manifest, klasses)
+    if meta_hits:
+        manifest = repair.remove_meta_nodes(manifest, meta_hits)
+        for _o, _s, cls in meta_hits:
+            print('[surgery] removed meta-data android:name="%s" '
+                  '(class ships nowhere; initializer skipped, not crashed)' % cls)
     for di, (label, cleaned, _) in enumerate(stage_dexes):
         dex_fixed, fixes = repair.dex_validate_fix(cleaned)
         if fixes:
@@ -485,6 +497,38 @@ def main():
         else:
             print('[extra-dex] not found, skipped: %s' % d)
     ship = [b for _, b, _ in stage_dexes] + [b for _, b in extra]
+    # B1 tosks verdict (2026-12-30): R classes are compile-time constants —
+    # the runtime never loads them, so a dump only carries them when the
+    # original multidex happened to; a thin harvest loses them and the first
+    # live library reference (AppInitializer -> R.string.androidx_startup)
+    # dies with NoClassDefFoundError. Scan the full ship set: R-family field
+    # references whose declaring class ships nowhere are synthesized from
+    # the packed APK's own resources.arsc. Missing-when-scan-is-empty is the
+    # normal case for a rich harvest — the gate is silent then.
+    smali_jar = os.path.join(repack_dir, 'smali-2.5.2.jar')
+    try:
+        arsc = zipfile.ZipFile(args.packed).read('resources.arsc')
+    except KeyError:
+        arsc = None
+    if arsc and os.path.exists(smali_jar):
+        import rsynth
+        ship_blobs = list(ship)
+        refs = rsynth.scan_r_refs(ship_blobs)
+        shipped = rsynth.shipped_r_classes(ship_blobs)
+        missing = {k: v for k, v in refs.items()
+                   if k[0] + '.R' + (('$' + k[1]) if k[1] else '') not in shipped}
+        if any(k[1] for k in missing):  # sub-class references at all
+            smali_dir = args.out + '.rsynth-smali'
+            os.makedirs(smali_dir, exist_ok=True)
+            patch = args.out + '.rsynth.dex'
+            written, skipped = rsynth.synth_r(missing, arsc, smali_dir,
+                                               patch, smali_jar, repack_dir)
+            for line in written:
+                print('[rsynth] synthesized %s' % line)
+            for line in skipped:
+                print('[rsynth] %s' % line)
+            if os.path.exists(patch):
+                ship.append(open(patch, 'rb').read())
     ship_names = ['classes.dex'] + ['classes%d.dex' % i
                                     for i in range(2, len(ship) + 1)]
     removed = []

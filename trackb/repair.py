@@ -128,6 +128,105 @@ def find_manifest_surgery(axml: bytes, dex_classes=None):
     return []
 
 
+def find_dead_meta_surgery(axml: bytes, dex_classes):
+    """Meta-data NODES whose android:name names a class that ships nowhere.
+
+    The androidx.startup reflection chain: the InitializationProvider
+    declares its Initializer classes via <meta-data android:name="the class"
+    android:value="androidx.startup"/> and AppInitializer reflectively
+    Class.forName's every one of them. When the class has no body in any
+    shipped dex (the packer's rebuild dropped it), the provider install dies
+    before any app code runs. Deleting the node makes AppInitializer skip
+    that initializer — a capability degradation (emoji fallback, lifecycle
+    observer start), never a crash.
+
+    Zero-sample, narrow and loud: only meta-data nodes whose value is the
+    startup protocol marker 'androidx.startup' qualify (third-party
+    meta-data with a name-style key but a different value is NEVER touched),
+    and only when dex_classes definitively lacks the named class."""
+    if struct.unpack_from('<H', axml, 0)[0] != 3:
+        raise ValueError('manifest is not AXML')
+    strings = []
+    off = 8
+    hits = []  # (start_off, start_size, name_value)
+    while off < len(axml) - 8:
+        ctype, hsize, csize = struct.unpack_from('<HHI', axml, off)
+        if csize < hsize or off + csize > len(axml):
+            break
+        if ctype == 0x0001:
+            (s_count, _sc, flags, data_start, _ss) = struct.unpack_from('<IIIII', axml, off + 8)
+            offsets = struct.unpack_from('<%dI' % s_count, axml, off + hsize)
+            utf8 = bool(flags & 0x100)
+            for so in offsets:
+                p = off + data_start + so
+                if utf8:
+                    _clen, p = _pool_u8len(axml, p)
+                    _blen, p = _pool_u8len(axml, p)
+                    strings.append(axml[p:p + _blen].decode('utf-8', errors='replace'))
+                else:
+                    n = struct.unpack_from('<H', axml, p)[0]
+                    if n & 0x8000:
+                        n = ((n & 0x7FFF) << 16) | struct.unpack_from('<H', axml, p + 2)[0]
+                        raw = axml[p + 4:p + 4 + n * 2]
+                    else:
+                        raw = axml[p + 2:p + 2 + n * 2]
+                    strings.append(raw.decode('utf-16-le', errors='replace'))
+        elif ctype == 0x0102:
+            ns, name = struct.unpack_from('<II', axml, off + 16)
+            (attr_start, attr_size, attr_count, _i, _c, _s) = struct.unpack_from('<HHHHHH', axml, off + 24)
+            ename = strings[name] if name < len(strings) else ''
+            if ename == 'meta-data':
+                attrs = {}
+                for k in range(attr_count):
+                    a = off + 16 + attr_start + k * attr_size
+                    if a + 20 > len(axml):
+                        break
+                    _ns, a_name, a_raw, _vs, _r0, _vt, _vd = struct.unpack_from('<IIIHBBI', axml, a)
+                    nm = strings[a_name] if a_name < len(strings) else ''
+                    val = strings[a_raw] if a_raw < len(strings) else ''
+                    attrs[nm] = val
+                cls = attrs.get('name', '')
+                if (attrs.get('value') == 'androidx.startup'
+                        and cls and dex_classes is not None
+                        and cls not in dex_classes):
+                    hits.append((off, csize, cls))
+        off += csize
+    return hits
+
+
+def remove_meta_nodes(axml: bytes, hits) -> bytes:
+    """Delete <meta-data> element pairs (a 0x0102 start chunk followed by its
+    0x0103 end chunk) found by find_dead_meta_surgery. The string pool sits
+    BEFORE the element stream so pool offsets survive; only the top-level XML
+    chunk size shrinks. hits: [(start_off, start_size, name)] — the end
+    element is located in the linear chunk stream right after the start."""
+    if not hits:
+        return axml
+    # index the whole chunk stream once
+    chunks = []
+    off = 8
+    while off < len(axml) - 8:
+        ctype, hsize, csize = struct.unpack_from('<HHI', axml, off)
+        if csize < hsize or off + csize > len(axml):
+            break
+        chunks.append((off, csize, ctype))
+        off += csize
+    pairs = []
+    for (so, ssz, _n) in hits:
+        for (eo, esz, et) in chunks:
+            if eo > so and et == 0x0103:
+                pairs.append((so, so + ssz))   # the start element chunk
+                pairs.append((eo, eo + esz))   # its end element chunk
+                break
+    out = bytearray(axml)
+    total = len(axml)
+    for lo, hi in sorted(set(pairs), reverse=True):
+        del out[lo:hi]
+        total -= hi - lo
+    struct.pack_into('<I', out, 4, total)
+    return bytes(out)
+
+
 def apply_surgery(axml: bytes, items) -> bytes:
     """Remove every attribute entry listed in items (find_manifest_surgery
     hits); fix attrCount, element chunk size and file size per deletion.

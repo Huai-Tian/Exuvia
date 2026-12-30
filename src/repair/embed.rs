@@ -16,6 +16,7 @@ const PY_FILES: &[(&str, &[u8])] = &[
     ("deweave.py", include_bytes!("../../trackb/deweave.py")),
     ("repair.py", include_bytes!("../../trackb/repair.py")),
     ("repair_all.py", include_bytes!("../../trackb/repair_all.py")),
+    ("rsynth.py", include_bytes!("../../trackb/rsynth.py")),
     ("sign2.py", include_bytes!("../../trackb/sign2.py")),
     // 空壳填体四步链（族 2 dex2c：locate → trace → synth → assemble）——
     // hollowfill.py 编排，jnitrace.py 经 importlib 同目录装载 so_emulator.py

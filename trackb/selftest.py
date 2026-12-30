@@ -853,6 +853,135 @@ def _build_synthetic_axml_utf8():
     return hdr + pool + se + ee
 
 
+def _build_synthetic_axml_meta():
+    """A minimal AXML: <application> hosting four <meta-data> elements —
+    two dead startup initializers (value='androidx.startup', class ships
+    nowhere), one live initializer (ProfileInstallerInitializer), and one
+    third-party key-value meta-data with a different value (must never be
+    touched). All elements are empty (start+end chunk pairs), UTF-16 pool."""
+    import struct as _s
+
+    def _u16(v):
+        return _s.pack('<H', v)
+
+    def _u32(v):
+        return _s.pack('<I', v)
+
+    strings = ['application', 'meta-data', 'name', 'value',
+               'androidx.startup',
+               'androidx.emoji2.text.EmojiCompatInitializer',
+               'androidx.lifecycle.ProcessLifecycleInitializer',
+               'androidx.profileinstaller.ProfileInstallerInitializer',
+               'third.party.SOME_KEY', 'other.value']
+    offsets = []
+    data = b''
+    for sstr in strings:
+        enc = _u16(len(sstr)) + sstr.encode('utf-16-le') + b'\x00\x00'
+        offsets.append(len(data))
+        data += enc
+    strings_start = 28 + 4 * len(strings)
+    pool = (_u16(0x0001) + _u16(28) + _u32(0)
+            + _u32(len(strings)) + _u32(0) + _u32(0) + _u32(strings_start) + _u32(0)
+            + b''.join(_u32(o) for o in offsets) + data)
+    pool = bytearray(pool)
+    _s.pack_into('<I', pool, 4, len(pool))
+    pool = bytes(pool)
+
+    def start_elem(name_idx, attrs):
+        # attrs: [(name_idx, raw_idx)]
+        body = (_u32(1) + _u32(0xFFFFFFFF)
+                + _u32(0xFFFFFFFF) + _u32(name_idx)
+                + _u16(20) + _u16(20) + _u16(len(attrs))
+                + _u16(0) + _u16(0) + _u16(0))
+        for (ni, ri) in attrs:
+            body += (_u32(0xFFFFFFFF) + _u32(ni) + _u32(ri)
+                     + _u16(8) + bytes([0, 0x03]) + _u32(ri))
+        se = _u16(0x0102) + _u16(16) + _u32(0) + body
+        se = bytearray(se)
+        _s.pack_into('<I', se, 4, len(se))
+        return bytes(se)
+
+    def end_elem(name_idx):
+        return (_u16(0x0103) + _u16(16) + _u32(24)
+                + _u32(1) + _u32(0xFFFFFFFF)          # line, comment
+                + _u32(0xFFFFFFFF) + _u32(name_idx))  # ns, name
+
+    body = start_elem(0, [])  # <application>
+    # meta-data: (name_idx, value_idx)
+    for (ni, vi) in [(5, 4), (7, 4), (6, 4), (8, 9)]:
+        body += start_elem(1, [(2, ni), (3, vi)])
+        body += end_elem(1)
+    body += end_elem(0)  # </application>
+    total = 8 + len(pool) + len(body)
+    hdr = _u16(0x0003) + _u16(8) + _u32(total)
+    return hdr + pool + body
+
+
+def _build_mini_arsc():
+    """A minimal but structurally real resources.arsc: one package (id 127)
+    with 12 type names (index 12 == 'string', the walker resolves
+    types[tid-1]), a 2-key key pool, and ONE type chunk of type 'string' with
+    44 entries whose 44th (0x2b) is named 'androidx_startup' — the exact
+    shape the live target's arsc presented for the B1 R-string verdict."""
+    import struct as _s
+
+    def _u16(v):
+        return _s.pack('<H', v)
+
+    def _u32(v):
+        return _s.pack('<I', v)
+
+    def pool_of(strs):
+        offsets = []
+        data = b''
+        for s in strs:
+            enc = bytes([len(s)]) + bytes([len(s.encode('utf-8'))]) + s.encode('utf-8') + b'\x00'
+            offsets.append(len(data))
+            data += enc
+        strings_start = 28 + 4 * len(strs)
+        p = (_u16(0x0001) + _u16(28) + _u32(0)
+             + _u32(len(strs)) + _u32(0) + _u32(0x100) + _u32(strings_start) + _u32(0)
+             + b''.join(_u32(o) for o in offsets) + data)
+        p = bytearray(p)
+        _s.pack_into('<I', p, 4, len(p))
+        return bytes(p)
+
+    type_pool = pool_of(['anim', 'attr', 'bool', 'color', 'dimen', 'drawable',
+                         'id', 'integer', 'interpolator', 'layout', 'mipmap',
+                         'string'])
+    key_pool = pool_of(['dummy', 'androidx_startup'])
+    # package header (DEVICE-VERIFIED layout, the live target's arsc):
+    # 8 chunk + 4 id + 256 name -> typeStrings field @+268, keyStrings @+276,
+    # headerSize = 288 and both pools sit right at it
+    pkg_hsize = 288
+    type_strings = pkg_hsize
+    key_strings = pkg_hsize + len(type_pool)
+    # one type chunk: string (tid=12), 44 entries, entry 0x2b is the target
+    n = 44
+    entries_start = 20 + n * 4
+    entries = b''.join(_s.pack('<HHI', 8, 0, 1 if i == 43 else 0) for i in range(n))
+    offsets = b''.join(_u32(i * 8) for i in range(n))
+    tchunk = (_u16(0x0201) + _u16(20) + _u32(0)  # csize patched
+              + bytes([12, 0]) + _u16(0)          # id=12, res0, res1
+              + _u32(n) + _u32(entries_start)
+              + offsets + entries)
+    tchunk = bytearray(tchunk)
+    _s.pack_into('<I', tchunk, 4, len(tchunk))
+    tchunk = bytes(tchunk)
+    pkg_payload = type_pool + key_pool + tchunk
+    pkg = (_u16(0x0200) + _u16(pkg_hsize) + _u32(0)
+           + _u32(127) + b'\x00' * 256
+           + _u32(type_strings) + _u32(0)
+           + _u32(key_strings) + _u32(0)
+           + b'\x00' * 4          # pad the header to its 288-byte hsize
+           + pkg_payload)
+    pkg = bytearray(pkg)
+    _s.pack_into('<I', pkg, 4, len(pkg))
+    pkg = bytes(pkg)
+    total = 12 + len(pkg)
+    return (_u16(0x0002) + _u16(12) + _u32(total) + _u32(1) + pkg)
+
+
 def test_repair_pipeline():
     """The repair pipeline (r30): AXML surgery + the v2 sign round-trip +
     the dexclean classification on a synthetic DEX — all synthetic, zero-sample."""
@@ -933,6 +1062,64 @@ def test_repair_pipeline():
     assert repair_all.dex_ids_over_limit(b'dex\n' + b'\x00' * 40) is None  # short
     print('repair pipeline OK: ids spec gate (over-limit caught, '
           'at-cap legal, non-dex/short pass through)')
+
+    # --- A5. meta-data NODE surgery: the androidx.startup reflection chain
+    # (B1 tosks verdict). <meta-data value="androidx.startup"> names an
+    # Initializer class AppInitializer reflectively loads — when the class
+    # ships nowhere the provider install dies before app code; deleting the
+    # node degrades the capability. The narrow marker keeps third-party
+    # meta-data and SHIPPED initializers untouched.
+    axml_meta = _build_synthetic_axml_meta()
+    ships = {'androidx.profileinstaller.ProfileInstallerInitializer'}
+    meta_hits = repair.find_dead_meta_surgery(axml_meta, ships)
+    assert sorted(h[2] for h in meta_hits) == [
+        'androidx.emoji2.text.EmojiCompatInitializer',
+        'androidx.lifecycle.ProcessLifecycleInitializer'], meta_hits
+    fixed_meta = repair.remove_meta_nodes(axml_meta, meta_hits)
+    axm = Axml(fixed_meta)
+    app = [n for n in axm.tree if n['name'] == 'application'][0]
+    metas = [n for n in app['children'] if n['name'] == 'meta-data']
+    meta_names = sorted(a['raw'] for n in metas for a in n['attrs'] if a['name'] == 'name')
+    assert meta_names == ['androidx.profileinstaller.ProfileInstallerInitializer',
+                          'third.party.SOME_KEY'], meta_names
+    # negative: with every class shipped, nothing is touched
+    assert repair.find_dead_meta_surgery(axml_meta, {
+        'androidx.emoji2.text.EmojiCompatInitializer',
+        'androidx.lifecycle.ProcessLifecycleInitializer',
+        'androidx.profileinstaller.ProfileInstallerInitializer',
+        'third.party.SOME_KEY'}) == []
+    print('repair pipeline OK: meta-data node surgery '
+          '(dead startup initializers dropped, shipped + third-party kept)')
+
+    # --- A6. rsynth: R-class synthesis from resources.arsc. The arsc walker
+    # and the smali emitter are anchored on a synthetic MINI arsc (zero real
+    # samples in selftest, same as every other anchor).
+    import rsynth
+    import tempfile
+    import os as _os
+    mini_arsc = _build_mini_arsc()
+    rid = rsynth.arsc_lookup(mini_arsc, 'string', 'androidx_startup')
+    assert rid == 0x7f0c002b, hex(rid)  # package 127, type 12, entry 0x2b
+    assert rsynth.arsc_lookup(mini_arsc, 'string', 'absent_name') is None
+    assert rsynth.arsc_lookup(mini_arsc, 'integer', 'androidx_startup') is None
+    with tempfile.TemporaryDirectory() as td:
+        sm = _os.path.join(td, 'sm')
+        written, skipped = rsynth.emit_smali(
+            {('androidx.startup', 'string'): {'androidx_startup', 'gone_name'},
+             ('androidx.startup', 'styleable'): {'Foo'}},
+            mini_arsc, sm)
+        assert written == ['androidx.startup.R$string (1 fields)'], written
+        assert any('styleable' in s for s in skipped), skipped
+        assert any('gone_name' in s for s in skipped), skipped
+        body = open(_os.path.join(sm, 'androidx', 'startup', 'R$string.smali'),
+                    encoding='utf-8').read()
+        assert '.class public final Landroidx/startup/R$string;' in body
+        assert '.field public static final androidx_startup:I = 0x7f0c002b' in body
+        outer = open(_os.path.join(sm, 'androidx', 'startup', 'R.smali'),
+                     encoding='utf-8').read()
+        assert '.class public final Landroidx/startup/R;' in outer
+    print('repair pipeline OK: rsynth (mini-arsc lookup + smali emission, '
+          'styleable/unresolved loudly skipped)')
 
     # --- B. the v2 sign round-trip on a synthetic zip
     buf = io.BytesIO()
