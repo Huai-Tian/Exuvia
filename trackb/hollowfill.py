@@ -44,6 +44,62 @@ import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
+# E5 规模参数：单批 jnitrace 的函数数与超时预算。批大小取 24——真实 App
+# 单 dex 440+ native（census 2026-12-29），单调用既撞 Windows 命令行长度
+# 上限又撞 _run 默认 1800s 超时（每函数一次 --init 重放 + --arms 派生轨迹）。
+TRACE_CHUNK = 24
+TRACE_TIMEOUT = 3600
+
+
+def _sigkey(sig):
+    """(name, sig) -> 签名短键：trace 文件名/标签的重载区分位。与
+    trace2smali._sigkey 同构（md5 前 8 位）——两处必须一致，改则同改
+    （hollowfill 写 trace_{name}__{sigkey}.txt，trace2smali 按同名解析；
+    独立两份因跨进程文件耦合，绑定点在此注释）。"""
+    import hashlib
+    return hashlib.md5(sig.encode('utf-8')).hexdigest()[:8]
+
+
+def _mods_str(flags):
+    """access_flags -> smali 头修饰串（剔 ACC_NATIVE——零体是普通体）。
+    与 trace2smali._acc_str 同构（canonical 顺序）。"""
+    out = []
+    if flags & 0x1:
+        out.append('public')
+    elif flags & 0x2:
+        out.append('private')
+    elif flags & 0x4:
+        out.append('protected')
+    if flags & 0x8:
+        out.append('static')
+    if flags & 0x10:
+        out.append('final')
+    if flags & 0x40:
+        out.append('bridge')
+    if flags & 0x80:
+        out.append('varargs')
+    if flags & 0x1000:
+        out.append('synthetic')
+    return ' '.join(out) or 'public'
+
+
+def _dead_stub_block(name, sig, flags):
+    """死桩零体（E5 判例：壳未注册的 native 桩——R8 内联残留或同名异类
+    注册。真机上调用即 UnsatisfiedLinkError，零体 = 验证安全 + 默认返回）。
+    头修饰从桩 flags 重建（static 位必需——invoke-static 打实例方法即
+    VerifyError）。"""
+    ret = sig[sig.rindex(')') + 1:]
+    if ret == 'V':
+        body = ['    .locals 0', '    return-void']
+    elif ret in ('J', 'D'):
+        body = ['    .locals 2', '    const-wide/16 v0, 0x0', '    return-wide v0']
+    elif ret.startswith(('L', '[')):
+        body = ['    .locals 1', '    const/4 v0, 0x0', '    return-object v0']
+    else:
+        body = ['    .locals 1', '    const/4 v0, 0x0', '    return v0']
+    return '\n'.join([f'.method {_mods_str(flags)} {name}{sig}'] + body
+                     + ['.end method'])
+
 
 # ---------------------------------------------------------------- dex parse
 
@@ -58,10 +114,15 @@ def _uleb(b, p):
 
 
 def parse_dex_classes(dex):
-    """DEX bytes -> {class_desc: {'super': desc, 'natives': {name: sig}}}.
+    """DEX bytes -> {class_desc: {'super': desc, 'natives': [(name, sig, flags), ...]}}.
 
     Only classes carrying at least one native method are kept — those are the
-    hollow classes this tool exists for."""
+    hollow classes this tool exists for. natives 是 (name, sig, flags) 三元组
+    ——E5 判例两条：①类内同名重载（lambda 的主方法 + bridge 同名 invoke 两
+    签名）按名折叠会静默丢一个重载（残留 native 桩 = UnsatisfiedLinkError），
+    归属、标签、trace 文件名全链路按 (name, sig) 唯一化；②flags 供死桩零体
+    的头修饰重建（static 位丢失 = 调用方 invoke-static 打在实例方法上 =
+    VerifyError）。"""
     if dex[:4] != b'dex\n':
         raise ValueError('not a dex')
     string_ids_off = struct.unpack_from('<I', dex, 0x3c)[0]
@@ -96,7 +157,7 @@ def parse_dex_classes(dex):
          class_data_off, _sv) = struct.unpack_from('<8I', dex, class_defs_off + ci * 32)
         cls = tget(class_idx)
         sup = tget(super_idx) if super_idx != 0xffffffff else 'Ljava/lang/Object;'
-        natives = {}
+        natives = []
         if class_data_off:
             p = class_data_off
             sf, p = _uleb(dex, p); inf, p = _uleb(dex, p)
@@ -112,9 +173,43 @@ def parse_dex_classes(dex):
                     prev += diff
                     if acc & 0x100:  # ACC_NATIVE
                         _c, proto, name_i = struct.unpack_from('<HHI', dex, method_ids_off + prev * 8)
-                        natives[sget(name_i)] = sig_of(proto)
+                        natives.append((sget(name_i), sig_of(proto), acc & ~0x100))
         if natives:
             out[cls] = {'super': sup, 'natives': natives}
+    return out
+
+
+def scan_interfaces(dex):
+    """DEX bytes -> {ACC_INTERFACE class descriptor set}.
+
+    E5 判例（真机 2026-12-30，第二十三轮）：kotlin.Lazy 不在 trace2smali
+    静态表 → 合成体 invoke-virtual 误派接口 → Compose 渲染链静默 catch =
+    白屏 + 转屏 onStop 链 IncompatibleClassChangeError FATAL（同根因两形
+    态）。接口判别的权威来源是 dex 本身（class_def access_flags & 0x200），
+    hollowfill 对全部发货 dex 普查一次写清单文件喂 trace2smali
+    --interfaces（trace2smali 每类一个子进程，重复扫全部 dex 不可承受）。
+    sget/tget 两跳与 parse_dex_classes 同构（改则同改）。"""
+    if dex[:4] != b'dex\n':
+        raise ValueError('not a dex')
+    string_ids_off = struct.unpack_from('<I', dex, 0x3c)[0]
+    type_ids_off = struct.unpack_from('<I', dex, 0x44)[0]
+    class_defs_size, class_defs_off = struct.unpack_from('<II', dex, 0x60)
+
+    def sget(i):
+        p = struct.unpack_from('<I', dex, string_ids_off + i * 4)[0]
+        while dex[p] & 0x80:
+            p += 1
+        p += 1
+        return dex[p:dex.index(b'\x00', p)].decode('utf-8', 'replace')
+
+    def tget(i):
+        return sget(struct.unpack_from('<I', dex, type_ids_off + i * 4)[0])
+
+    out = set()
+    for ci in range(class_defs_size):
+        class_idx, acc = struct.unpack_from('<II', dex, class_defs_off + ci * 32)
+        if acc & 0x200:  # ACC_INTERFACE
+            out.add(tget(class_idx))
     return out
 
 
@@ -134,7 +229,8 @@ def _loads(so):
 
 
 def locate_table(so, wanted):
-    """JNINativeMethod-like table scan. wanted: {name: sig}.
+    """JNINativeMethod-like table scan. wanted: iterable of (name, sig)
+    （重载感知——E5 判例：同名两签名各占一条表行）。
     Returns ({(name,sig): fn_va}, [unlocated names]).
 
     Zero hardcoded layout: a candidate is a file offset X holding the name
@@ -182,7 +278,9 @@ def locate_table(so, wanted):
         return off2va(i) if i >= 0 else None
 
     located, unlocated = {}, []
-    for name, sig in wanted.items():
+    # wanted 迭代产出 (name, sig) 对——E5 判例：类内同名重载两签名都必须
+    # 定位（旧 name 键输入每名只持一签名，第二个重载静默漏定位）
+    for name, sig in wanted:
         nva = str_va(name)
         if nva is None:
             unlocated.append(name)
@@ -213,12 +311,12 @@ def locate_table(so, wanted):
 
 # ---------------------------------------------------------------- subprocess
 
-def _run(cmd, what):
+def _run(cmd, what, timeout=1800):
     # errors='replace' — Windows 中文环境 java 子进程输出 GBK，裸 utf-8 decode
     # 炸 reader 线程（E1 Chrysalis 靶场判例 2026-12-29 第四处漏网：repair_all
     # 三处已修，本处同族）
     r = subprocess.run(cmd, capture_output=True, text=True, errors='replace',
-                       timeout=1800)
+                       timeout=timeout)
     if r.returncode != 0:
         raise RuntimeError('%s failed (rc=%d): %s' % (what, r.returncode,
                                                       (r.stderr or r.stdout)[-400:]))
@@ -355,15 +453,31 @@ def main():
     traces = os.path.join(work, 'traces')
     os.makedirs(traces, exist_ok=True)
 
-    # 1. locate：全类 native 集合一次静态表扫
+    # 0. interface census（E5 判例 2026-12-30，第二十三轮）：全部发货 dex
+    # 普查 ACC_INTERFACE → 清单喂 trace2smali --interfaces（invoke-interface
+    # 判别的权威数据源；kotlin.Lazy 静态表缺席教训）。本 dex + 全部
+    # seed-dex（pipeline 传 ship_all——原生 extra-dex 里的 kotlin.Lazy
+    # 正在此列）。坏 seed 只跳过并记 note（普查是辅助数据源，不阻塞填体）。
+    iface_file = os.path.join(work, 'interfaces.txt')
+    iface_set = set()
+    for p in [args.hollow] + args.seed_dex:
+        try:
+            iface_set |= scan_interfaces(open(p, 'rb').read())
+        except (OSError, ValueError) as e:
+            report['notes'].append('iface census skip %s: %s' % (p, e))
+    with open(iface_file, 'w') as f:
+        f.write('\n'.join(sorted(iface_set)))
+    report['interfaces'] = len(iface_set)
+
+    # 1. locate：全类 native 集合一次静态表扫（供探针燃料 + 无碰撞回退）
     wanted = {}
+    per_class = {}      # cls -> [(name, sig), ...]
+    name_classes = {}   # name -> set(cls) —— 跨类同名即标签碰撞风险
     for cls, info in classes.items():
-        for n, s in info['natives'].items():
-            if n in wanted:
-                report['notes'].append(
-                    'overloaded/duplicate native name %s — trace naming is name-keyed, first wins' % n)
-                continue
-            wanted[n] = s
+        per_class[cls] = list(info['natives'])
+        for n, s, _fl in per_class[cls]:
+            name_classes.setdefault(n, set()).add(cls)
+            wanted.setdefault((n, s), s)
     located, unlocated = locate_table(so, wanted)
     report['unlocated'] = unlocated
     report['located'] = {'%s%s' % k: hex(v) for k, v in located.items()}
@@ -373,31 +487,132 @@ def main():
                           'unlocated': unlocated}))
         sys.exit(3)
 
-    # 2. trace：一次 jnitrace 跑全部定位到的函数
-    fns, labels = [], []
-    for (n, _s), va in sorted(located.items(), key=lambda kv: kv[1]):
-        fns += ['--fn', hex(va)]
-        labels += ['--label', n]
-    cmd = [sys.executable, os.path.join(_HERE, 'jnitrace.py'), args.so] + fns + labels + \
-        ['--init', '--out', traces]
-    if not args.no_arms:
-        cmd.append('--arms')
-    for sd in args.seed_dex:
-        cmd += ['--seed-dex', sd]
-    # --this 取第一个 hollow 类（jnitrace 单 --this 契约；多类时按类分批）
+    # 1.5 E5 判例：RegisterNatives 地面真值（--init 探针一次）。静态表扫描
+    # 无类概念——跨类同名同签名条目（MainActivity.onDestroy 与
+    # Accessibility.onDestroy）无法归属；旧流程 name 键 first-wins 导致
+    # 第二类嫁接第一类的 trace 体（iget A->f on B receiver = VerifyError，
+    # 或静默错体）。FindClass+[RegisterNatives] 序列是注册期类归因铁证。
     first_cls = next(iter(classes))
-    cmd += ['--this', first_cls]
-    _run(cmd, 'jnitrace')
+    ground = {}   # (cls_desc, name, sig) -> fn
+    probe_dir = os.path.join(work, 'probe')
+    try:
+        _run([sys.executable, os.path.join(_HERE, 'jnitrace.py'), args.so,
+              '--fn', hex(min(located.values())), '--label', 'probe',
+              '--this', first_cls, '--init', '--out', probe_dir], 'jnitrace(probe)')
+        ptxt = open(os.path.join(probe_dir, 'trace_probe.txt'),
+                    encoding='utf-8', errors='replace').read()
+        cur = None
+        for line in ptxt.splitlines():
+            mf = re.match(r'^FindClass\([^)]*\) "([^"]+)"', line)
+            if mf:
+                cur = 'L' + mf.group(1).replace('.', '/') + ';'
+                continue
+            mr = re.search(r'\[RegisterNatives\] (\S+) (\([^)]*\)\S+) -> (0x[0-9a-f]+)',
+                           line)
+            if mr and cur:
+                ground[(cur, mr.group(1), mr.group(2))] = int(mr.group(3), 16)
+        report['notes'].append(
+            'RegisterNatives ground truth: %d entries%s'
+            % (len(ground), '' if ground else ' (empty — name-keyed fallback)'))
+    except Exception as e:
+        report['notes'].append('probe failed (%s) — name-keyed fallback' % e)
 
-    # 3. synth：逐 hollow 类 trace2smali
+    # 2. trace：逐 (类, 方法) 归属 fn + 唯一标签（类名.方法名）——分批
+    # jnitrace（单次调用的实参上限与超时边界：E5 真实 App 4 dex 873 native，
+    # 单调用既超 Windows 命令行长度又超 _run 的 1800s 超时；每批独立超时
+    # 预算），每类一个 trace 子目录（trace2smali 按目录全读，平铺目录会把
+    # 别类的体合成进本类）
+    def san(c):
+        return re.sub(r'[^\w]+', '_', c)
+
+    trace_jobs = []   # (cls, name, sig, fn)
+    misses = []
+    dead_stubs = []   # (cls, name, sig, flags) —— 壳未注册的死桩
+    for cls in classes:
+        for n, s, fl in per_class[cls]:
+            fn = ground.get((cls, n, s))
+            if fn is None and len(name_classes.get(n, ())) == 1 and (n, s) in located:
+                fn = located[(n, s)]   # 唯一类持有该名——静态表单命中即归属
+            if fn is None:
+                if ground:
+                    # E5 判例：ground 探针在手（注册表非空）而本方法无注册
+                    # 记录 = 壳从未注册这个桩（R8 内联残留——真逻辑在
+                    # access$ 桥；或同名方法只在别类注册）。死桩在真机上
+                    # 同样抛 UnsatisfiedLinkError（若有调用方），零体是最
+                    # 安全处置（验证通过、调用即默认返回）。
+                    dead_stubs.append((cls, n, s, fl))
+                else:
+                    misses.append('%s->%s%s' % (cls, n, s))
+            else:
+                trace_jobs.append((cls, n, s, fn))
+    if dead_stubs:
+        report['notes'].append('unregistered dead stubs (zero-body): %s'
+                               % ', '.join('%s->%s%s' % d[:3] for d in dead_stubs))
+    if misses:
+        report['notes'].append('unattributed (no trace): %s' % ', '.join(misses))
+    if not trace_jobs and not dead_stubs:
+        print(json.dumps({'error': 'locate-failed',
+                          'detail': 'no (class, name, sig) could be attributed a fn',
+                          'unlocated': unlocated, 'misses': misses}))
+        sys.exit(3)
+    job_label = {}
+    for cls, n, s, fn in sorted(trace_jobs, key=lambda t: t[3]):
+        # 标签唯一化到 (类, 名, 签名)——E5 判例：类内同名重载（invoke 主
+        # 方法 + bridge）共享标签 = trace 文件互相覆盖，第二个重载的体
+        # 被第一个的体冒名。sigkey 与 trace2smali._sigkey 同构（绑定点
+        # 见该函数注释）。
+        job_label[(cls, n, s)] = '%s.%s.%s' % (san(cls), n, _sigkey(s))
+    ordered = sorted(trace_jobs, key=lambda t: t[3])
+    for i in range(0, len(ordered), TRACE_CHUNK):
+        batch = ordered[i:i + TRACE_CHUNK]
+        fns, labels = [], []
+        for cls, n, s, fn in batch:
+            lab = job_label[(cls, n, s)]
+            fns += ['--fn', hex(fn)]
+            labels += ['--label', lab]
+        cmd = [sys.executable, os.path.join(_HERE, 'jnitrace.py'), args.so] + fns + labels + \
+            ['--init', '--out', traces]
+        if not args.no_arms:
+            cmd.append('--arms')
+        for sd in args.seed_dex:
+            cmd += ['--seed-dex', sd]
+        # --this 取第一个 hollow 类（jnitrace 单 --this 契约）
+        cmd += ['--this', first_cls]
+        _run(cmd, 'jnitrace(batch %d, %d fns)' % (i // TRACE_CHUNK, len(batch)),
+             timeout=TRACE_TIMEOUT)
+    # 全批次完成后统一归位：平铺 trace_{label}.txt(.nullN) → 每类子目录
+    # trace_{name}__{sigkey}.txt（分批间顺序无涉——标签全任务唯一；文件名
+    # 带签名键 = 类内同名重载不互相覆盖）
+    for cls in classes:
+        os.makedirs(os.path.join(traces, san(cls)), exist_ok=True)
+    for cls, n, s, fn in trace_jobs:
+        lab = job_label[(cls, n, s)]
+        dst_dir = os.path.join(traces, san(cls))
+        for fnfile in sorted(os.listdir(traces)):
+            if fnfile.startswith('trace_%s' % lab) and os.path.isfile(
+                    os.path.join(traces, fnfile)):
+                tail = fnfile[len('trace_%s' % lab):]   # '' 或 '.nullN'
+                os.replace(os.path.join(traces, fnfile),
+                           os.path.join(dst_dir, 'trace_%s__%s%s' % (n, _sigkey(s), tail)))
+
+    # 3. synth：逐 hollow 类 trace2smali（各读各的子目录）
+    dead_by_class = {}
+    for cls, n, s, fl in dead_stubs:
+        dead_by_class.setdefault(cls, []).append((n, s, fl))
     per_class_inc = {}
     for cls, info in classes.items():
-        inc = os.path.join(work, 'synth_%s.inc' % re.sub(r'[^\w]+', '_', cls))
-        cmd = [sys.executable, os.path.join(_HERE, 'trace2smali.py'), traces,
+        inc = os.path.join(work, 'synth_%s.inc' % san(cls))
+        cmd = [sys.executable, os.path.join(_HERE, 'trace2smali.py'),
+               os.path.join(traces, san(cls)),
                '--class', cls, '--super', info['super'],
-               '--sigs-dex', args.hollow, '--out', inc]
+               '--sigs-dex', args.hollow, '--interfaces', iface_file,
+               '--out', inc]
         r = _run(cmd, 'trace2smali')
         per_class_inc[cls] = inc
+        # E5：该类死桩零体追加进 inc（splice 按 name+sig 替换 native 桩）
+        for n, s, fl in dead_by_class.get(cls, []):
+            with open(inc, 'a') as f:
+                f.write('\n\n' + _dead_stub_block(n, s, fl) + '\n')
         for line in (r.stderr or '').splitlines():
             if line.startswith('[note]'):
                 report['notes'].append('%s %s' % (cls, line))
@@ -417,8 +632,18 @@ def main():
         with open(target, 'w') as f:
             f.write(text)
         total_rep += rep; total_add += add
-    _run(['java', '-cp', cp, 'org.jf.smali.Main', 'a', smali_root,
-          '-o', args.out], 'smali')
+    r_asm = _run(['java', '-cp', cp, 'org.jf.smali.Main', 'a', smali_root,
+                  '-o', args.out], 'smali')
+    # smali 2.5.2 判例（E5 真机战役 2026-12-29）：解析错误全走 stderr 且
+    # 退出码 0、零产物——silent no-output。_run 的 rc 检查拦不住，下游
+    # open() 撞 FileNotFoundError 才暴露（错误形态失真）。产物存在性是唯一
+    # 可信成功判据；缺席 = 诚实结构化错误（4）带 stderr 尾巴。
+    if not os.path.exists(args.out):
+        print(json.dumps({'error': 'assemble-failed',
+                          'detail': 'smali exited 0 without writing output '
+                                     '(parse errors on stderr): %s'
+                                     % ((r_asm.stderr or '')[-300:])}))
+        sys.exit(4)
 
     # 完整性回读：填后产物里 hollow 类不应再有 native 残留（同触发口径：
     # 只查本次负责的类——非触发类的 native 是合法 JNI，不在本步责任面）

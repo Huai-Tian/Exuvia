@@ -148,6 +148,9 @@ def gate_content(path):
 
 
 def gate_signature(path):
+    import shutil
+    if not shutil.which('apksigtool'):
+        return ['SKIP (apksigtool not on PATH — download it for the signature gate)']
     r = subprocess.run(['apksigtool', 'verify', path], capture_output=True, text=True, timeout=300)
     out = r.stdout + r.stderr
     if 'v2 verified' not in out and 'v3 verified' not in out:

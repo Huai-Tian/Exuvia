@@ -210,16 +210,20 @@ const LIFECYCLE: &[&str] = &[
 #[derive(Debug)]
 struct HollowHit {
     path: PathBuf,
-    /// 该 dex 全部 native 方法（填充集——翻译族整类翻译，只补生命周期名会
-    /// 留下次崩点）；报告形态 "Lcls;->name(desc)"
+    /// 该 dex 全部 native 方法（填充集候选——归属由普查裁决）；报告形态
+    /// "Lcls;->name(desc)"
     suspects: Vec<String>,
-    /// 其中命中 LIFECYCLE 的子集（触发依据）
+    /// 其中命中 LIFECYCLE 的子集（入口闸门——native+生命周期名是壳翻译
+    /// 铁证，合法 native 生命周期覆写不可能存在）
     lifecycle: Vec<String>,
+    /// native 宿主类描述符（L...;，去重）——普查证据判据的输入
+    native_classes: Vec<String>,
 }
 
-/// 空壳检测（SKILL §7 完整性前提的机器执行）：发货通道每个 dex 过
-/// dex::parse，native 方法名命中 LIFECYCLE 即触发。解析失败的 dex 不拦——
-/// 病理分诊是 doctor 的职责面，这里只做触发判断。
+/// 空壳检测（SKILL §7 完整性前提的机器执行）：每个含 native 方法的发货 dex
+/// 产出一个 hit（suspects/native_classes 全量、lifecycle 子集）；空壳流程的
+/// 入口闸门 = 任一 dex 有 lifecycle 命中。解析失败的 dex 不拦——病理分诊是
+/// doctor 的职责面，这里只做触发判断。
 fn detect_hollow(dex_paths: &[PathBuf]) -> Vec<HollowHit> {
     let mut hits = Vec::new();
     for p in dex_paths {
@@ -236,14 +240,21 @@ fn detect_hollow(dex_paths: &[PathBuf]) -> Vec<HollowHit> {
             .filter(|m| m.is_native)
             .map(|m| format!("{}->{}{}", m.class, m.name, m.descriptor))
             .collect();
+        if suspects.is_empty() {
+            continue;
+        }
         let lifecycle: Vec<String> = methods
             .iter()
             .filter(|m| m.is_native && LIFECYCLE.contains(&m.name.as_str()))
             .map(|m| format!("{}->{}{}", m.class, m.name, m.descriptor))
             .collect();
-        if !lifecycle.is_empty() {
-            hits.push(HollowHit { path: p.clone(), suspects, lifecycle });
+        let mut native_classes: Vec<String> = Vec::new();
+        for m in methods.iter().filter(|m| m.is_native) {
+            if !native_classes.contains(&m.class) {
+                native_classes.push(m.class.clone());
+            }
         }
+        hits.push(HollowHit { path: p.clone(), suspects, lifecycle, native_classes });
     }
     hits
 }
@@ -363,17 +374,38 @@ fn shell_so_evidence(so: &[u8], lifecycle: &[&String]) -> usize {
     score + classes.len() * 8
 }
 
+/// 翻译归属普查（E5 判例 2026-12-29）：native 宿主类描述符（JNI
+/// FindClass 的斜杠裸形式——壳注册 native 必引用）在壳 .so 字节中出现 =
+/// 该类被壳注册翻译，进填充集。合法 JNI（原包自带，实现库随包发货——
+/// 如 androidx.graphics.path）类描述符不在壳 .so 内，零证据被正确豁免。
+/// 判据与 shell_so_evidence 的类描述符打分同源（+8 主证据），此处只取
+/// 类级布尔判定。
+fn census_classes(so: &[u8], classes: &[String]) -> Vec<String> {
+    classes
+        .iter()
+        .filter(|c| {
+            let slashed = c.trim_start_matches('L').trim_end_matches(';');
+            !slashed.is_empty()
+                && so.windows(slashed.len()).any(|w| w == slashed.as_bytes())
+        })
+        .cloned()
+        .collect()
+}
+
 /// 单 dex 空壳填体（hollowfill.py 四步编排：静态表定位 → jnitrace →
 /// trace2smali → baksmali 拼接 smali 重组）。依赖缺席 / 定位失败 =
 /// 结构化错误 + 嫌疑方法清单——绝不静默带壳发货（tosks 真机闪退教训的
-/// 机器执行）。seeds = 同包其余发货 dex（jnitrace --seed-dex 的 clinit
-/// 静态域播种来源）。
+/// 机器执行）。seeds = 全部发货 dex（含本 dex——E5 判例：自身的 clinit
+/// 静态域正是最直接的播种源，剔除自身让 @JvmStatic 桥的 Companion 静态域
+/// 读回 null、null 检查分支把体截成契约体）。trigger_classes = 壳翻译
+/// 证据类（普查裁决，见 detect_hollow）。
 fn fill_hollow(
     tools: &Path,
     hit: &HollowHit,
     so: &Path,
     out: &Path,
     seeds: &[PathBuf],
+    trigger_classes: &[String],
 ) -> Result<usize, String> {
     let mut argv: Vec<String> = vec![
         abs(&hit.path),
@@ -383,21 +415,13 @@ fn fill_hollow(
         abs(out),
     ];
     // 触发类名单（E2 Chrysalis 判例 2026-12-29：fill set 从"全 dex native"
-    // 收窄为"触发类的全部 native"——native+生命周期名命中 = 壳翻译铁证，
-    // 该类整类翻译（族 3 教义，只补生命周期名会留下次崩点）；触发集之外
+    // 收窄为"触发类的全部 native"——只补一部分会留下次崩点）；触发集之外
     // 的 native 是 App 原包自带的合法 JNI（实现库仍随包发货，StubSafe
-    /// "合法 native 生命周期覆写不可能存在"契约的反向推论），不填不报
-    /// 残留——混合形态（原包合法 JNI + 壳部分翻译）下全 dex 口径会把
-    /// androidx.graphics.path 的 8 个合法 native 误报成填充失败）。
-    /// 名单由调用方裁决，避免 LIFECYCLE 表第三份拷贝破坏同源纪律。
-    let mut trigger_classes: Vec<&str> = Vec::new();
-    for s in &hit.lifecycle {
-        if let Some((cls, _)) = s.split_once("->") {
-            if !trigger_classes.contains(&cls) {
-                trigger_classes.push(cls);
-            }
-        }
-    }
+    // "合法 native 生命周期覆写不可能存在"契约的反向推论），不填不报
+    // 残留。名单由调用方普查裁决（.so 描述符证据，E5 判例：生命周期名触发
+    // 只覆盖带覆写的类，同 dex 无覆写的翻译类（Auxiliary/页面类）和整包
+    // 翻译 dex 都在其外——人口普查以 .so 的 FindClass 描述符证据为准），
+    // 避免 LIFECYCLE 表第三份拷贝破坏同源纪律。
     if !trigger_classes.is_empty() {
         argv.push("--trigger".to_string());
         argv.push(trigger_classes.join(","));
@@ -509,9 +533,13 @@ pub fn run_repair(args: &RepairArgs) -> RepairResult {
         .cloned()
         .collect();
     let hits = detect_hollow(&ship_all);
-    if !hits.is_empty() {
+    // 入口闸门：任一 dex 有 native+生命周期名命中（壳翻译铁证——合法
+    // native 生命周期覆写不可能存在）。无命中则纯合法 JNI 包，空壳流程
+    // 整体跳过（干净 App 零误伤）。
+    let gated: Vec<&HollowHit> = hits.iter().filter(|h| !h.lifecycle.is_empty()).collect();
+    if !gated.is_empty() {
         if args.allow_hollow {
-            for h in &hits {
+            for h in &gated {
                 logs.push(format!(
                     "[hollow] allow-hollow: {} 带 {} 个 native 桩原样发货（触发: {}）",
                     h.path.display(),
@@ -526,7 +554,8 @@ pub fn run_repair(args: &RepairArgs) -> RepairResult {
                 Ok(None) => {
                     result.error = Some(format!(
                         "hollow native stubs detected but no shell .so (assets/*.so, or lib/ ELF64 aarch64 carrying the stub-owners' class descriptors) in packed apk; suspects: {}",
-                        hits.iter()
+                        gated
+                            .iter()
                             .flat_map(|h| h.suspects.iter().cloned())
                             .collect::<Vec<_>>()
                             .join(", ")
@@ -541,14 +570,46 @@ pub fn run_repair(args: &RepairArgs) -> RepairResult {
                 }
             };
             logs.push(format!("[hollow] shell so: {so_name}"));
+            let so_bytes = std::fs::read(&so_path)
+                .map_err(|e| format!("read {}: {e}", so_path.display()));
+            let so_bytes = match so_bytes {
+                Ok(b) => b,
+                Err(e) => {
+                    result.error = Some(e);
+                    result.logs = logs;
+                    return result;
+                }
+            };
             for (i, h) in hits.iter().enumerate() {
-                let out = work.join(format!("filled_{i}.dex"));
-                let seeds: Vec<PathBuf> = ship_all
+                // E5 普查：证据类 = 宿主描述符在壳 .so 内的类；证据为空 =
+                // 该 dex 的 native 全为原包合法 JNI，原样保留（零误伤）
+                let evidenced = census_classes(&so_bytes, &h.native_classes);
+                if evidenced.is_empty() {
+                    logs.push(format!(
+                        "[hollow] {}: {} 个 native 零 .so 证据——合法 JNI，原样保留",
+                        h.path.display(),
+                        h.suspects.len()
+                    ));
+                    continue;
+                }
+                let kept: Vec<&str> = h
+                    .native_classes
                     .iter()
-                    .filter(|p| **p != h.path)
-                    .cloned()
+                    .filter(|c| !evidenced.contains(*c))
+                    .map(|c| c.as_str())
                     .collect();
-                match fill_hollow(&tools, h, &so_path, &out, &seeds) {
+                if !kept.is_empty() {
+                    logs.push(format!(
+                        "[hollow] {}: 混合形态——合法 JNI 类保留: {}",
+                        h.path.display(),
+                        kept.join(", ")
+                    ));
+                }
+                let out = work.join(format!("filled_{i}.dex"));
+                // E5：种源含自身（clinit 静态域自播——@JvmStatic 桥的
+                // Companion 静态域读回非 null，null 检查分支不截体）
+                let seeds: Vec<PathBuf> = ship_all.clone();
+                match fill_hollow(&tools, h, &so_path, &out, &seeds, &evidenced) {
                     Ok(n) => {
                         logs.push(format!(
                             "[hollow] {}: {n} 个 native 已填体",
@@ -824,9 +885,9 @@ mod tests {
 
     #[test]
     fn test_detect_hollow_trigger_precision() {
-        // 触发 = native ∩ LIFECYCLE；填充集 = 该 dex 全部 native。
-        // fixture（dex.rs::hollow_dex_fixture）：native onCreate（触发）+
-        // native static zap（非生命周期名——进嫌疑清单但不作触发依据）。
+        // hit = 每个 native-carrying dex；入口闸门 = native ∩ LIFECYCLE。
+        // fixture（dex.rs::hollow_dex_fixture）：native onCreate（闸门）+
+        // native static zap（非生命周期名——进嫌疑清单与类普查集，不作闸门）。
         let dir = scratch("hollow");
         let dex = dir.join("sub.dex");
         std::fs::write(&dex, crate::track_a::dex::hollow_dex_fixture()).unwrap();
@@ -834,13 +895,15 @@ mod tests {
         std::fs::write(&garbage, b"not a dex at all").unwrap();
 
         let hits = detect_hollow(&[dex.clone(), garbage]);
-        assert_eq!(hits.len(), 1, "garbage 不触发、fixture 触发: {hits:?}");
+        assert_eq!(hits.len(), 1, "garbage 不产出 hit、fixture 产出: {hits:?}");
         let h = &hits[0];
         assert_eq!(h.path, dex);
         assert!(h.suspects.iter().any(|s| s.contains("->onCreate()V")));
         assert!(h.suspects.iter().any(|s| s.contains("->zap()V")));
         assert_eq!(h.lifecycle.len(), 1);
         assert!(h.lifecycle[0].contains("->onCreate()V"));
+        // native_classes = 宿主类全集（普查证据判据输入），不因生命周期名裁剪
+        assert!(!h.native_classes.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -916,6 +979,7 @@ mod tests {
                 "Ldetect/screenshot/MainActivity;->onCreate(Landroid/os/Bundle;)V".to_string(),
                 "Ldetect/screenshot/detection/DetectorNotificationListenerService;->onListenerConnected()V".to_string(),
             ],
+            native_classes: vec![],
         }];
         let (name, _path) =
             pick_shell_so(&apk, &dir.join("x"), &hits).unwrap().unwrap();

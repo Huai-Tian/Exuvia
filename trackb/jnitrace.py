@@ -169,9 +169,20 @@ class Tracer:
             return 0
         return t
 
-    def cstr(self, a):
+    def cstr(self, a, limit=1024):
+        """E5 判例（Compose 超长签名）：读取上限从 256 放宽到 1024——
+        $r8$lambda$…（10+ 捕获参数）的方法签名实测 348 字符，256 截断产
+        出的半签名落进 tok desc，下游 LINE_RE/parse_ref/parse_sig 全链遭
+        殃（无闭括号 ValueError）。渐进读（64B 步进至 NUL）避免一次读越
+        未映射页。"""
         try:
-            return bytes(self.uc.mem_read(a, 256)).split(b'\0')[0].decode('utf-8', 'replace')
+            buf = b''
+            while len(buf) < limit:
+                chunk = bytes(self.uc.mem_read(a + len(buf), 64))
+                buf += chunk
+                if b'\0' in chunk:
+                    break
+            return buf.split(b'\0')[0].decode('utf-8', 'replace')
         except Exception:
             return '?'
 
