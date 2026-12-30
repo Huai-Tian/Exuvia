@@ -685,7 +685,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.16.30
+SKILL_VERSION: 1.16.31
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -703,4 +703,5 @@ session_version: 1
 - 1.16.28: E6 Chrysalis hybrid 混合后端毕业（第九战）——靶场 v1.0.0 CVM 越界修复后的补做：hybrid（465 vmp + 347 dex2c 同 .so 双后端）加固真实 App → 修复 → 真机闭环（E5Probe wide 全链真实语义 / 零 FATAL / pid 存活 / verify_all ALL GREEN / E2 mini 回归 PASS）+ PRE-FIX 验收 v1.0.0 真实尺度 vmp 自身可跑；四判例链（跨 repair 污染[工具链 hash 目录幂等共享 + smali_root 不清空 → 2292 残留类含重复 MainActivity 顶替真类] / CVM Throw 死路径[线性解释无 unwind + jnitrace ExceptionCheck 恒 0 → receiver 错乱 iget 跨家族诚实跳过] / skip 后零值生产[definite-assignment] / Object 宽化透传[checkNotNullParameter null 字面量]）；转屏范式边界第二数据点（三调用方形态一致）。
 - 1.16.29: E7 Chrysalis method-extract CHRY 档案毕业（第十战）——白屏范式边界正面突破：CHRY v1 档案（AES-256-GCM，体按 method_idx 键）解密 → 905 真体 donor → restore 嫁接 903 → 真机 E 系九战首次 UI 完整渲染（真 ComposeView + 协议页全文本）+ 转屏三连零 FATAL（runCatching 真体在场）+ E5Probe 真值 + verify_all ALL GREEN + E2 mini 回归 PASS；universe 缺 extra-dex 判例（761/905 系统性误拒，E1 单 dex 无暴露）；场景 B 定案：key 不进 APK，GCM 认证加密对攻击者结构性失效、对加固者可逆（key 即后门）——边界属修复线选择而非绝对能力（合成线受 JNI 观测范式约束，嫁接线无此约束，档案可得时嫁接线首选）。
 - 1.16.30: B1 tosks B 层首战·中场（采集线序列首战）——B 层（内核写触发）真壳破荒：tosks 网络探活防线全谱（connect 114.114.114.114:53 失败即 abort，离线设备启动即死）+ 探活伪造链实战击穿（Android 路由层拦截认知：ENETUNREACH 在路由层 DNAT 不触达，多路由表 fwmark 分表 + 32000 兜底；正确链 = lo 路由 + pref 50 规则 + DNAT + 本地监听 → abort 消失实证）+ 壳逆向坐标全谱（解密 0x96020 弱 XOR/轮询收割 0x95664/.bss 决策字段族）；卡点：样本无签名（META-INF 无 v1 证书）——完整 B2 闭环待有签名原始包；教义补强：环境条件伪造是写触发的前置（反环境防线先于解密链）。
+- 1.16.31: NV1 tosks So VmProtect native VM 免疫实证毕业（第十一战·CVM 谱系第三层）——VMProtect 血统 native VM 对修复线行为级工具全免疫：判型三连（纯 native VM 化零宿主扰动/VMProtect 劫持模式 per-fn key+跳解释器/导出表边界——内部函数不可保护）+ 免疫双发（单函数 22 行 trace 逐字节同形；自造 5 导出函数靶全 VM 化 5/5 trace 逐行 IDENTICAL，覆盖 4 JNI 操作族）+ 真机行为 PASS；族知识定案：虚拟化只重构执行机制不改行为面——对机器码级仿真透明，VM 防御价值仅限静态反编译与人工调试；CVM 谱系免疫记录：dex 指令编码级 ✓ / native 解释器级 ✓✓ / dex 解释器级（ijm_vmp）唯一未实证层；流程判例：tosks 加固 Pro 产线缺陷（hello-world 探针证全 App 无产出）+ 签名校验×随机签名配置互斥。
 - Before adapting to a new environment, compare `exuvia --version` against these.
