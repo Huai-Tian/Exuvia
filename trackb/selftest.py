@@ -1201,11 +1201,12 @@ def test_repair_pipeline():
     dx2 = dexclean.Dex(d_app)
     k2, s2_, f2 = dx2.classify('com.example', [])
     assert len(k2) == 1 and len(s2_) == 0 and len(f2) == 0, (k2, s2_, f2)
-    # C2. a pure library dex has NO app roots — reachability never crosses a
-    # dex boundary, so bundled libraries survive on the LIB_PREFIXES alone
-    # (B1 tosks verdict: guava's ListenableFuture — androidx concurrent-
-    # futures' backbone — was dropped as "foreign" from a rootless library
-    # dex and the profileinstaller thread died 8s after boot).
+    # C2. a rootless fixture dex has NO app roots — reachability never
+    # crosses a dex boundary, so bundled libraries survive on the LIB_PREFIXES
+    # alone (B1 tosks verdict: in the real target the trio lived in a MIXED
+    # dex whose obfuscated+LIB keep set keeps app!=0 — a class-level shape
+    # the whole-dex cross-dex salvage channel never fires on; 1.16.37
+    # retirement experiment kept these exemptions by experiment, not habit).
     for desc in ('Lcom/google/common/util/concurrent/ListenableFuture;',
                  'Lorg/lsposed/hiddenapibypass/HiddenApiBypass;',
                  'Lorg/jspecify/annotations/Nullable;'):

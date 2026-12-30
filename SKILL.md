@@ -685,7 +685,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.16.36
+SKILL_VERSION: 1.16.37
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -709,4 +709,5 @@ session_version: 1
 - 1.16.34: B1 修复链完全工程化（1.16.33 续战收尾）——两个 lab 手工步骤入正式管线：**rsynth.py**（R 类三无兜底自动化：dex R 族引用扫描→arsc mini-walker 提取→smali 合成→extra 通道注入；真 arsc 实测 0x7f0c002b 命中；R$styleable 大数族响亮跳过）+ **meta-data 节点手术**（repair.find_dead_meta_surgery/remove_meta_nodes：value="androidx.startup" 窄标记 + definitive 类缺席判据；A5/A6 双锚）；embed.rs 内嵌表补 rsynth.py；**1.16.33 勘误**：emoji2/ProcessLifecycle 两 Initializer 定义实际在 hidden1——当时的"死链"判型是不完整输入集误诊，definitive 判据在完整输入下自洽放行（meta-data 不摘，capability 更完整）；**零 lab 全自动重放**：原始 b1-target2.apk 直入管线（无预手术/无手动 rpatch）→ 13 dex 成品，11 关键类定义齐备 + ids 全合规；**真机补验 PASS**（五门 + 20s 长尾 + 35s 复探稳定，零 lab 形态装机验收收口）。
 - 1.16.35: 回归批次 + 锚过期债清偿——E 系四连真机回归全 PASS（E2 mini/E5/E6/E7——1.16.33/34 大改动对历史毕业能力零回归）；全量 selftest 25 函数首跑抓出 P13 过期锚（1.16.20 v119 判据放宽"界内即可"未同步锚——旧锚断言 must-be-move-exception 时代语义）；锚更新到新语义（合成伤口改界外 0x2E）后 25/25 全绿；锚纪律新形态："判据变≠锚跟"——判据放宽/收紧 commit 必须同步重写合成伤口锚；全量 selftest 升格为战役收尾标准门。
 - 1.16.36: NP Dex 虚拟化首战毕业（第十三战·CVM 第三层收官）——纯 Java VM 载体（983 程序类 np.proguard.vmp.programs.* 集中 classes14，零新增 so，类壳保留 + 方法体 VM stub）经管线免疫真机 PASS；新病理 **per-dex 可达性 × 跨 dex 载体**（974 个 type_ids 引用跨 6 个 stub dex，声明级 BFS 边不可见）；**跨 dex 引用回收通用判例**入管线：全 foreign 判决延迟 + type_ids 引用面证据（非空 = 载体保留 / 空 = 垃圾照丢）+ boot/LIB/SHELL 防伪证双向过滤——替代前缀打地鼠（维护者裁决"效率准确率第一，不是必须追求形式"；NP 前缀撤回因遮蔽通用通道的靶上验证）；CVM 三层谱系免疫全收官（dex 指令编码级 ✓ / native 解释器级 ✓✓ / dex 解释器级 ✓✓✓）。
+- 1.16.37: 豁免形态正交性判例（知识增补）——撤 guava/lsposed/jspecify 三豁免对 B1 靶静态重分诊实验定案：三豁免全为混合 dex 类级形态（f1 victim=16 而所在 dex keep=2828 → app≠0 → 类级剔除路径，整 dex 回收通道永不触发；跨 dex faces 证据仅 2/16，余 14 类为同 dex 注解/内部类引用）——LIB_PREFIXES（类级）与 cross-dex salvage（整 dex）覆盖域正交互补、豁免保留由实验定案非习惯；dexclean B1 注释勘误（rootless→混合 dex 类级）；MT 管理器 APK 保护功能下架情报入档，侦察线砍除、火力集中 NP 剩余形态。
 - Before adapting to a new environment, compare `exuvia --version` against these.

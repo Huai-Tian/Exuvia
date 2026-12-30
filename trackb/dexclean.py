@@ -35,12 +35,20 @@ LIB_PREFIXES = (
     'org.slf4j.', 'com.google.protobuf.', 'okhttp3.', 'okio.', 'retrofit2.',
     'io.reactivex.', 'org.reactivestreams.', 'com.squareup.', 'org.json.',
     'android.support.', 'com.android.', 'dalvik.', 'libcore.', 'java.', 'javax.',
-    # B1 tosks verdict (2026-12-30): reachability is PER-DEX — a pure library
-    # dex (the 5.2MB first half of the double-dex region) has no app roots,
-    # so cross-dex references never reach these. androidx's concurrent-futures
-    # rides on guava's ListenableFuture interface; the profileinstaller thread
-    # NoClassDefFoundError'd on it 8s after boot. HiddenApiBypass is the app's
-    # own dependency (E-series veteran); jspecify is the modern nullness
+    # B1 tosks verdict (2026-12-30): reachability is PER-DEX. 1.16.37
+    # retirement experiment (withdraw these three exemptions, re-classify
+    # the B1 target statically): the trio is a MIXED-DEX CLASS-LEVEL shape —
+    # their dex keeps 2828 obfuscated+LIB classes, app!=0, so the withdrawn
+    # names file as per-class foreign and the cross-dex salvage (a WHOLE-DEX
+    # channel) never fires; only 2/16 victims even carry cross-dex type_ids
+    # evidence (ListenableFuture, HiddenApiBypass) — the other 14 ride
+    # same-dex annotation/inner-class references. The channels are
+    # ORTHOGONAL: this list keeps unreachable library classes inside mixed
+    # dexes, cross_dex_evidence keeps whole foreign CARRIER dexes; neither
+    # covers the other's shape. The exemption survives by experiment, not
+    # by habit — withdrawing it returns to the 1.16.33 profileinstaller
+    # NoClassDefFoundError death. HiddenApiBypass is the app's own
+    # dependency (E-series veteran); jspecify is the modern nullness
     # annotation set libraries embed.
     'com.google.common.', 'org.lsposed.hiddenapibypass.', 'org.jspecify.',
     # NP2 Dex-VMP verdict (2026-12-30): CVM-layer-3 products embed their VM
