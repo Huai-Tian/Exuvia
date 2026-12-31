@@ -1023,6 +1023,65 @@ def test_repair_pipeline():
     # negative control: classes that ARE shipped must never be touched
     surgery3 = repair.find_manifest_surgery(axml2, {'x.y.z.Wrapper', 'x.y.z.Factory'})
     assert surgery3 == [], surgery3
+    # A2b. presence outvotes the name heuristic (NP9 resource-encryption
+    # verdict 2026-12-31): a launch attr whose value matches a WRAPPER
+    # PATTERN but whose class SHIPS is live machinery — np.protect.assets.
+    # ShellApplication ships with the intact real dex and carries the
+    # resource-decryption runtime (xhook + encrypted blob); removing its
+    # manifest attr removes the only decryptor. With a ship set in hand,
+    # presence is the single vote; the pattern heuristic serves only the
+    # dex_classes=None context. Three-way anchor:
+    live = repair.find_manifest_surgery(axml, {'com.stub.StubApp', 'com.example.Real'})
+    assert live == [], ('live machinery must ship', live)
+    dead = repair.find_manifest_surgery(axml, {'com.example.Real'})
+    assert len(dead) == 1 and dead[0][5] == 'com.stub.StubApp', dead
+    no_set = repair.find_manifest_surgery(axml, None)
+    assert len(no_set) == 1 and no_set[0][5] == 'com.stub.StubApp', no_set
+    print('repair pipeline OK: presence outvotes wrapper-name heuristic '
+          '(live machinery ships; absent/unknown still cut)')
+    # A2c. NP9 raw-name verdict: NP's writer stores UTF-8 name bytes without
+    # the zip UTF-8 flag (readers decode cp437). Python 3.13's _open_to_write
+    # force-sets the UTF-8 flag and re-encodes names as UTF-8 — rewriting the
+    # stored bytes; the native machinery's byte-exact asset lookup (the
+    # resource-decryption blob) then dies. _RawNameInfo restores the original
+    # bytes via the cp437 branch in BOTH the local header and the CD.
+    import io as _io2
+    import repair_all
+    _raw = b'assets/\xdb\xa6\xdb\x96\xdb\xab.bin'
+    _dec = _raw.decode('cp437')
+    assert not _dec.isascii() and _dec.encode('cp437') == _raw, \
+        'cp437 decode/encode must round-trip byte-exactly'
+    _src = _io2.BytesIO()
+    with zf.ZipFile(_src, 'w') as _z0:      # simulate NP's writer: flag unset
+        _ri0 = zf.ZipInfo(_dec, date_time=(2026, 1, 1, 0, 0, 0))
+        _ri0.flag_bits = 0
+        _z0.writestr(_ri0, b'payload')      # 3.13 forces UTF-8 here (the bug)
+    _fixed = _io2.BytesIO()
+    with zf.ZipFile(_fixed, 'w') as _z:
+        _info = zf.ZipInfo(_dec, date_time=(2026, 1, 1, 0, 0, 0))
+        _info.flag_bits = 0                  # as read from a CD without 0x800
+        _z.writestr(repair_all._rawname_info(_info), b'payload')
+    _out = _fixed.getvalue()
+    assert _raw in _out, 'raw name bytes must land verbatim (local header/CD)'
+    with zf.ZipFile(_io2.BytesIO(_out)) as _z2:
+        _i2 = _z2.infolist()[0]
+        assert not (_i2.flag_bits & 0x800), 'UTF-8 flag must stay unset'
+        assert _i2.filename.encode('cp437') == _raw, 'readback byte-exact'
+        assert _z2.read(_i2) == b'payload', 'content intact'
+    # the control: without the wrapper the bytes DO get rewritten (the bug
+    # this anchor pins — if this ever stops failing, a Python upgrade
+    # changed the semantics and _rawname_info needs review)
+    _bugged = _io2.BytesIO()
+    with zf.ZipFile(_bugged, 'w') as _z3:
+        _i3 = zf.ZipInfo(_dec, date_time=(2026, 1, 1, 0, 0, 0))
+        _i3.flag_bits = 0
+        _z3.writestr(_i3, b'payload')
+    with zf.ZipFile(_bugged) as _z4:
+        _i4 = _z4.infolist()[0]
+        assert (_i4.flag_bits & 0x800) or _i4.filename.encode('cp437') != _raw, \
+            'plain writestr unexpectedly preserved the bytes — semantics drifted'
+    print('repair pipeline OK: raw zip name bytes preserved on repack '
+          '(cp437 round-trip, flag restored, both headers)')
     print('repair pipeline OK: dual launch-attr surgery '
           '(name+appComponentFactory removed, shipped classes kept)')
 

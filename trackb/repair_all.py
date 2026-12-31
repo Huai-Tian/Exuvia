@@ -70,6 +70,54 @@ BOOT_EXEMPT = (
 )
 
 
+class _RawNameInfo(zipfile.ZipInfo):
+    """NP9 raw-name verdict (2026-12-31): NP's writer stores UTF-8 name
+    bytes WITHOUT the zip UTF-8 flag — per spec readers decode them as
+    cp437, and Python's zipfile does exactly that at read time. On write,
+    Python 3.13's _open_to_write force-resets flag_bits to _MASK_UTF_FILENAME
+    and _encodeFilenameFlags then re-encodes the name as UTF-8: the stored
+    bytes CHANGE, and the native machinery's byte-exact asset lookup (the
+    resource-decryption blob under the invisible-char path) misses ->
+    half-started mechanism -> framework NPE. Override the encode on the
+    entry itself: the cp437 decode round-trips byte-exactly, the UTF-8 bit
+    is restored to the original (0), all runtime flag bits (compression
+    options etc.) are preserved. Both the local header and the central
+    directory flow through _encodeFilenameFlags — one override covers both.
+    """
+    _raw_name = None
+    _raw_flag = 0
+
+    def _encodeFilenameFlags(self):
+        if self._raw_name is not None:
+            flag = (self.flag_bits & ~0x800) | (self._raw_flag & 0x800)
+            return self._raw_name, flag
+        return super()._encodeFilenameFlags()
+
+
+def _rawname_info(info):
+    """Rebuild a read-side ZipInfo as _RawNameInfo when its name is a
+    cp437-decoded non-ASCII str without the UTF-8 flag (the mojibake
+    family); otherwise return the original info untouched."""
+    if info.flag_bits & 0x800 or info.filename.isascii():
+        return info
+    try:
+        raw = info.filename.encode('cp437')
+    except UnicodeEncodeError:
+        return info
+    ri = _RawNameInfo(info.filename, date_time=info.date_time)
+    ri.compress_type = info.compress_type
+    ri.external_attr = info.external_attr
+    ri.create_system = info.create_system
+    ri.comment = info.comment
+    ri.extra = info.extra
+    ri.internal_attr = info.internal_attr
+    ri.flag_bits = info.flag_bits
+    ri._raw_name = raw
+    ri._raw_flag = info.flag_bits
+    return ri
+
+
+
 def is_boot_class(name):
     return (name.startswith(BOOT_PREFIXES)
             and not name.startswith(BOOT_EXEMPT))
@@ -658,6 +706,10 @@ def main():
             if repair.is_shell_asset(name):
                 removed.append(name)
                 continue
+            # NP9 raw-name preservation: cp437-mojibake family entries
+            # (no UTF-8 flag + non-ASCII name) re-encode byte-exactly via
+            # _RawNameInfo — see the class docstring for the failure chain.
+            info = _rawname_info(info)
             if _DEXN_RE.match(name):
                 # every packed classesN.dex is replaced by the repaired set,
                 # written once at the first dex slot (extras dropped); the

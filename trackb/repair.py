@@ -116,12 +116,28 @@ def find_manifest_surgery(axml: bytes, dex_classes=None):
                     nm = strings[a_name] if a_name < len(strings) else ''
                     val = strings[a_raw] if a_raw < len(strings) else ''
                     if nm in APP_CLASS_ATTRS and val:
+                        # NP9 resource-encryption verdict (2026-12-31): with
+                        # the ship set in hand, PRESENCE decides, one vote —
+                        # a launch class that ships is LIVE code whatever its
+                        # name suggests (np.protect.assets.ShellApplication:
+                        # the real dex all ship intact; the "shell" carries
+                        # the resource-decryption runtime — xhook + encrypted
+                        # blob — removing its manifest attr removes the only
+                        # thing that can decrypt the resources). The
+                        # dead-wrapper heuristic (name patterns) exists for
+                        # the dex_classes=None context only; a pattern can
+                        # never outvote presence. Historical shells (tosks
+                        # StubApp, dpt ProxyApplication) never shipped in the
+                        # repaired set — the definitive face fired for every
+                        # past battle, so this demotion changes no old
+                        # verdict.
+                        if dex_classes is not None:
+                            if val not in dex_classes:
+                                hits.append((a, attr_size, off, csize, nm, val))
+                            continue
                         if val in WRAPPER_PATTERNS or any(p in val for p in WRAPPER_PATTERNS):
                             hits.append((a, attr_size, off, csize, nm, val))
                             continue
-                        # definitive: the class is NOT in the shipped DEX set
-                        if dex_classes is not None and val not in dex_classes:
-                            hits.append((a, attr_size, off, csize, nm, val))
                 if hits:
                     return hits
         off += csize

@@ -541,9 +541,57 @@ pub fn run_repair(args: &RepairArgs) -> RepairResult {
         .cloned()
         .collect();
     let hits = detect_hollow(&ship_all);
-    // NP4 immunity verdict 通道（无壳形态 → repair_all --immune → foreign
-    // 全保）：预检结论跨阶段携带（hollowfill 与分诊共用一份判决）。
-    let mut immune_mode = false;
+    // NP9 standing-precheck verdict (2026-12-31): the precheck used to run
+    // only inside the hollow (native-lifecycle-stub) gate — a live Java
+    // machinery product (resource-encryption ShellApplication + hidden-name
+    // helpers, non-lifecycle natives) never armed it, triage dropped the
+    // unreachable helpers (instruction-level <clinit> references — the
+    // 1.16.36 blind-zone family) and the machinery crashed half-shipped.
+    // Any repair that REMOVES must first answer "is this repair actually
+    // de-shelling anything": three faces (manifest hijack / shell classes /
+    // shell assets). Empty = immunity (foreign kept, native stubs kept
+    // live); the historical shells (b1 tosks, np3 dpt) fail the manifest
+    // face (wrapper classes absent from the ship set) — their verdicts and
+    // every golden line stay byte-identical.
+    let pre_refs: Vec<String> = std::iter::once(abs(&args.packed_apk).to_string())
+        .chain(ship_all.iter().map(|p| abs(p)))
+        .collect();
+    let pre_refs: Vec<&str> = pre_refs.iter().map(|s| s.as_str()).collect();
+    let (pc_out, pc_err) = match embed::run_py(&tools, "hollow_precheck.py", &pre_refs) {
+        Ok(v) => v,
+        Err(e) => {
+            result.error = Some(format!("hollow_precheck: {e}"));
+            result.logs = logs;
+            return result;
+        }
+    };
+    let pre: serde_json::Value = match serde_json::from_str(pc_out.trim()) {
+        Ok(v) => v,
+        Err(e) => {
+            result.error = Some(format!(
+                "hollow_precheck parse: {e} (stdout: {}, stderr: {})",
+                pc_out.trim(),
+                pc_err.trim()
+            ));
+            result.logs = logs;
+            return result;
+        }
+    };
+    let shell_detected = pre
+        .get("shell_detected")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true); // unreadable verdict = conservative: treat as shell
+    let reasons = pre
+        .get("reasons")
+        .and_then(|v| v.as_array())
+        .map(|s| {
+            s.iter()
+                .filter_map(|x| x.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .unwrap_or_default();
+    let immune_mode = !shell_detected;
     // 入口闸门：任一 dex 有 native+生命周期名命中（壳翻译铁证——合法
     // native 生命周期覆写不可能存在）。无命中则纯合法 JNI 包，空壳流程
     // 整体跳过（干净 App 零误伤）。
@@ -558,73 +606,18 @@ pub fn run_repair(args: &RepairArgs) -> RepairResult {
                     h.lifecycle.join(", ")
                 ));
             }
-        } else {
-            // NP4 Dex2C verdict (2026-12-30): the 1.9.0 gate assumed
-            // native+lifecycle stubs are SHELL-extracted orphans — true in the
-            // E5 world (the packer's .so is the defense carrier; de-shelling
-            // kills the stubs). NP Dex2C inverts it: no manifest hijack, no
-            // shell classes, no shell assets — the stubs + libstub.so are a
-            // COMPLETE live body (RegisterNatives wires the real machine-code
-            // implementations at load time); synthesizing over them replaces
-            // real bodies with super-delegates. Precheck: is this repair
-            // actually de-shelling anything? No shell anywhere = immunity
-            // mode, ship the native stubs alive.
-            let pre_refs: Vec<String> = std::iter::once(abs(&args.packed_apk).to_string())
-                .chain(ship_all.iter().map(|p| abs(p)))
-                .collect();
-            let pre_refs: Vec<&str> = pre_refs.iter().map(|s| s.as_str()).collect();
-            let (pc_out, pc_err) =
-                match embed::run_py(&tools, "hollow_precheck.py", &pre_refs) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        result.error = Some(format!("hollow_precheck: {e}"));
-                        result.logs = logs;
-                        return result;
-                    }
-                };
-            let pre: serde_json::Value = match serde_json::from_str(pc_out.trim()) {
-                Ok(v) => v,
-                Err(e) => {
-                    result.error = Some(format!(
-                        "hollow_precheck parse: {e} (stdout: {}, stderr: {})",
-                        pc_out.trim(),
-                        pc_err.trim()
-                    ));
-                    result.logs = logs;
-                    return result;
-                }
-            };
-            let shell_detected = pre
-                .get("shell_detected")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(true); // unreadable verdict = conservative: treat as shell
-            let reasons = pre
-                .get("reasons")
-                .and_then(|v| v.as_array())
-                .map(|s| {
-                    s.iter()
-                        .filter_map(|x| x.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                })
-                .unwrap_or_default();
-            if !shell_detected {
-                immune_mode = true;
-                for h in &gated {
-                    logs.push(format!(
-                        "[hollow] {}: {} 个 native 桩——无壳形态（manifest 完整/无壳类/无壳资产），dex2c 免疫模式：桩+so 为完整活体，原样发货不填体",
-                        h.path.display(),
-                        h.suspects.len()
-                    ));
-                }
-            } else {
+        } else if immune_mode {
+            for h in &gated {
                 logs.push(format!(
-                    "[hollow] shell detected ({reasons}) — de-shelling is real, stubs are orphans, fill path engaged"
+                    "[hollow] {}: {} 个 native 桩——无壳形态（manifest 完整/无壳类/无壳资产），dex2c 免疫模式：桩+so 为完整活体，原样发货不填体",
+                    h.path.display(),
+                    h.suspects.len()
                 ));
             }
-            if !shell_detected {
-                // skip the fill entirely; fall through to repair_all
-            } else {
+        } else {
+            logs.push(format!(
+                "[hollow] shell detected ({reasons}) — de-shelling is real, stubs are orphans, fill path engaged"
+            ));
             let work = tools.join("hollowfill-work");
             let (so_name, so_path) = match pick_shell_so(&args.packed_apk, &work, &hits) {
                 Ok(Some(v)) => v,
@@ -710,7 +703,6 @@ pub fn run_repair(args: &RepairArgs) -> RepairResult {
                     }
                 }
             }
-            } // shell_detected fill path
         }
     }
 
