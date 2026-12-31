@@ -43,7 +43,7 @@ One pipeline, four lines of work, one doctrine: **family first**.
 
 ## 🚀 Quick start
 
-From a [Release](https://github.com/Huai-Tian/Exuvia/releases) — choose the executable for your platform and verify its SHA-256 against `SHA256SUMS.txt` (`sha256sum` on Linux, `Get-FileHash -Algorithm SHA256` on Windows). Or build from source with stable Rust (edition 2024):
+This project is distributed as source only (no prebuilt binaries). Clone the repository or download a source archive from [Releases](https://github.com/Huai-Tian/Exuvia/releases), then build with stable Rust (edition 2024):
 
 ```bash
 cargo build --release
@@ -74,16 +74,14 @@ Research-grade, v1.0. The repair pipeline is closed through twenty device-confir
 
 ## 🚫 Non-commercial statement
 
-**How to read this section and the license together:** the AGPL-3.0 license grants *code rights* (copy, modify, redistribute, and their conditions); this statement expresses *the author's stance and the project's positioning*; responsibility for how any user applies the software rests with that user. The three are separate layers and do not contradict each other.
-
 This project is initiated by the developer out of personal interest and for technical research purposes, and is **non-commercial** in nature:
 
 - **Permanently free**: no paid features, memberships, subscriptions, or in-app purchases. All features are fully accessible to all users.
 - **No sponsorship channels**: the author has never opened any sponsorship channel and accepts no financial donations — to maintain the project's neutrality.
 - **Non-profit**: the project involves no commercial operations; the author derives no direct or indirect financial benefit from it.
-- **Research-oriented**: the project is positioned for security research, packer adversarial research, software testing and education — a research tool for the community, not a commercial product. Any commercial use is the user's own initiative and is unrelated to this project.
+- **Research-oriented**: the project is positioned for security research, packer adversarial research, software testing and education — a research tool for the community, not a commercial product.
 - **License is AGPL-3.0-only — no commercial exceptions.** AGPL was chosen over GPL deliberately: it closes the "wrap it as a paid API without releasing the modifications" loophole. The author does not offer, and will not negotiate, dual licensing, commercial exceptions, or proprietary redistribution. Reselling this project for profit while ignoring AGPL obligations is copyright infringement.
-- **Attribution and statement integrity (AGPL section 7(b) additional term):** redistributing this project (modified or not) requires preserving this non-commercial statement and the author's attribution; removing, altering, or obscuring it is a license violation. This is not a further restriction on AGPL rights — it is the notice-preservation channel AGPL itself provides (see LICENSE for the full terms).
+- **Attribution and statement integrity (AGPL section 7(b) additional term):** redistributing this project (modified or not) requires preserving this non-commercial statement and the author's attribution in full; removing, altering, or obscuring them is a license violation (see LICENSE for the full terms).
 - **Official channels only:** obtain this project only from this repository or other officially designated channels. Builds from any other source are unofficial, unverified, and used entirely at the downloader's own risk.
 
 ## ⚖️ Disclaimer
