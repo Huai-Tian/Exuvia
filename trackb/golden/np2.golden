@@ -1,0 +1,95 @@
+success = True
+error = None
+final_size = 20193845
+restore_count = 0
+stubsafe_count = 0
+shell_assets_removed = 13
+surgery_removed = None
+deweave_restored = 0
+hollow_filled = [0 items] 
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes.doctor.dex] keep=2844 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes2.doctor.dex] keep=3136 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes2.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes3.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes3.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes4.doctor.dex] keep=264 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes4.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes5.doctor.dex] keep=13 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes5.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes6.doctor.dex] keep=128 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes6.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes7.doctor.dex] keep=1 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes7.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes8.doctor.dex] keep=98 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes8.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes9.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes9.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes10.doctor.dex] keep=4 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes10.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes11.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes11.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes12.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes12.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes13.doctor.dex] keep=3876 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes13.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes14.doctor.dex] app=0 boot=0 shell=0 foreign=983 -> whole-dex verdict deferred (cross-dex salvage check)
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes14.doctor.dex] app=0 -> cross-dex CARRIER salvaged: 974 class(es) referenced by C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes10.doctor.dex, C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes4.doctor.dex, C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes5.doctor.dex, C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes6.doctor.dex, C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes7.doctor.dex, C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes8.doctor.dex — pollution verdict overridden
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 501 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final0.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes.doctor.dex] dexlib2 standard layout (5020076 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes2.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 3148 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final1.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes2.doctor.dex] dexlib2 standard layout (10298412 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes3.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4808 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final2.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes3.doctor.dex] dexlib2 standard layout (12541288 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes4.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final3.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes4.doctor.dex] dexlib2 standard layout (189316 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes5.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final4.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes5.doctor.dex] dexlib2 standard layout (28744 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes6.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final5.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes6.doctor.dex] dexlib2 standard layout (176060 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes7.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 3 native kept, 1 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final6.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes7.doctor.dex] dexlib2 standard layout (7220 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes8.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final7.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes8.doctor.dex] dexlib2 standard layout (119644 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes9.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 1014 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final8.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes9.doctor.dex] dexlib2 standard layout (8257476 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes10.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final9.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes10.doctor.dex] dexlib2 standard layout (5148 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes11.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4315 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final10.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes11.doctor.dex] dexlib2 standard layout (11629692 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes12.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 865 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final11.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes12.doctor.dex] dexlib2 standard layout (9754504 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes13.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 8 native kept, 959 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final12.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes13.doctor.dex] dexlib2 standard layout (6039456 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes14.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk.stage_final13.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes14.doctor.dex] dexlib2 standard layout (2952300 bytes)
+[surgery] no wrapper launch attribute found
+[repair] shell assets removed: 13; shipped dexes: classes.dex, classes2.dex, classes3.dex, classes4.dex, classes5.dex, classes6.dex, classes7.dex, classes8.dex, classes9.dex, classes10.dex, classes11.dex, classes12.dex, classes13.dex, classes14.dex (all entries 4-byte aligned)
+[sign] v2 signed -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np2.apk
+--- bulk ---
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes.doctor.dex]:[doctor count=1 sha=cb3e9c3599e264a3
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes10.doctor.dex]:[doctor count=1 sha=75fa5588cf87394a
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes11.doctor.dex]:[doctor count=1 sha=2455bc6971b69d97
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes12.doctor.dex]:[doctor count=1 sha=4660fdf68233f46a
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes13.doctor.dex]:[doctor count=1 sha=a93809a6f0fe5fe2
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes14.doctor.dex]:[doctor count=1 sha=c1b7e4eae60326aa
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes2.doctor.dex]:[doctor count=1 sha=05ece70c16c72eeb
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes3.doctor.dex]:[doctor count=1 sha=b26faf9a1bf69f80
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes4.doctor.dex]:[doctor count=1 sha=c98ba31cf9cc3b9b
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes5.doctor.dex]:[doctor count=1 sha=99ca1e17803843a4
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes6.doctor.dex]:[doctor count=1 sha=140a13dd74ec775f
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes7.doctor.dex]:[doctor count=1 sha=77e515739a044acb
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes8.doctor.dex]:[doctor count=1 sha=178769ed9e3f01ec
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes9.doctor.dex]:[doctor count=1 sha=49c11fcc004c0bb7
+BULK [doctor]:[doctor count=42 sha=c09db0707bf0df86
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes.doctor.dex]:keep-nopwall count=501 sha=70daf9e862741092
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes11.doctor.dex]:keep-nopwall count=4315 sha=06db86796e61bcaf
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes12.doctor.dex]:keep-nopwall count=865 sha=579ee75ea81f0d16
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes13.doctor.dex]:keep-native count=8 sha=736743fe27cadd90
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes13.doctor.dex]:keep-nopwall count=959 sha=42d72e2cd790322f
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes2.doctor.dex]:keep-nopwall count=3148 sha=2351c878681d5599
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes3.doctor.dex]:keep-nopwall count=4808 sha=e06b0ca16e2fb65a
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes6.doctor.dex]:keep-nopwall count=2 sha=be62ba8bcfdb9b06
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes7.doctor.dex]:keep-native count=3 sha=558d5f404a63ad16
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes7.doctor.dex]:keep-nopwall count=1 sha=47b2ee1d8d84f3a7
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np2-harvest\classes9.doctor.dex]:keep-nopwall count=1014 sha=b751fe6a1f7caafd
