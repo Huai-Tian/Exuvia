@@ -685,7 +685,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.16.40
+SKILL_VERSION: 1.16.41
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -713,4 +713,5 @@ session_version: 1
 - 1.16.38: NP Apk函数抽取壳首战毕业（第十四战）——dpt-shell 血统（code_cache/i11111i111.zip 落盘 + dpt-libs + hollow 巨物 dex[9.5KB 活跃结构 + 66.8MB 尾挂] + app 命名空间壳类）；三轮病理闭环：①mmap 页污染 padding（内存收割 dex 原样发货 → ART file-path 拒载，全量重序列化解决）②NP refiller 截断 bug 191 类（donor 整类回退）③**全库注入钩子**——15,082 类被注入 private-static-synthetic 混淆静态方法（PoIf/ynzgWZ/sDRWV 族）+ <clinit> 改写调钩 + XOR const 解密 Class.forName 壳私有类（AppInitializer.sDRWV 实证）→ **成员级手术判据**（np3-only 成员=注入删除；保留方法体调被删钩 → donor 同名方法体替换；共同成员保留 NP 回填真身）——三判据家族（unreadable/壳私有引用/成员漂移）入 lab 工具 ClassGraft.java；新采集法：**静态 zip 基底 + maps 段页替换**文件轴精确重组（优于堆扫描）；真机 PASS（pid 29672）。手写 class_data 解析第三次踩 1.10.8 坑（virtual 列表 mid 跨列表累积）——永久教训：dex 解析一律用工业级工具。诚实边界：donor 依赖为 --reference 内部测试语义；生产无 donor 退路 = 删注入 + nop <clinit> 钩子调用（管线化方向）。
 - 1.16.39: NP DEX2C 首战毕业（第十五战·NP 第四形态）——诚实翻译形态判型（零壳/零劫持/零防线：+757 native+no-code 桩、libstub.so 标准 lib 目录单 JNI_OnLoad 导出 RegisterNatives、排除表外 app 类全译）；**无壳修复时代错位**三连修——E5 时代三门的"native lifecycle 桩=壳抽取孤儿"前提在无壳产物反转（桩+so=完整活体）：①hollowfill 无壳预检门（hollow_precheck.py 三面：manifest 劫持/壳类/壳资产，全空=免疫跳过填体）②分诊 --immune（foreign 全保——native 桩的引用边在 so 机器码里，dex 层可达性永不可见，np.dcc.protect.EntryPoint 运行时桥判例）③StubSafe --no-synth（native lifecycle 保活，NOP-wall/ctor-stub 验证器硬规则不放宽）；pipeline.rs immune_mode 跨阶段携带；双副本判例执行（StubSafe.java 仓库正本同步）；真机 PASS（pid 1574）；selftest 新增 test_hollow_precheck 四面锚 + 全量 ALL GREEN。
 - 1.16.40: 战役重放回归锁（维护者方法论质疑的机器化收口）——"打新靶会不会漂离旧靶"的答案制度化：trackb/replay_suite.py + golden/ 四战金样（b1 tosks / np2 CVM-L3 / np3 dpt 抽取壳 / np4 dex2c 免疫），重放 = 纯本地确定性计算（零设备，~20s/战），判决行家族（clean/hollow/surgery/rsynth/deweave/stubsafe 汇总/shipped/sign + JSON 汇总域）精确比对 + 大宗行（keep-*/restore/doctor）count+sha256 排序哈希压缩；temp 路径归一。**确定性实证**（连续两轮四战逐行一致）+ **历史交叉验证**（b1 金样合成计数 0/1/0/0/1/0/0/7/0、壳资产 4、np2 classes14 salvaged 974、np3 ProxyApplication 手术、np4 final_size=18925922 与历史 PASS run 逐位一致）——1.16.36-39 全部改动对旧靶零漂移的机械证据。**设计法则入册**：管线改动两分类——守卫条件分支（新世界行为藏世界检测后面，1.16.36/39 形态）与共享谓词改宽（wall/LIB 表，高危类，须全量重放+真机）；金样纪律：--update-golden 仅允许伴随显式行为变更记账，静默漂移 = 门禁失败。
+- 1.16.41: NP APK-VM 首战毕业（第十六战·NP 第五形态）——**NPVMP native 解释器级 VM 判型 + 零代码改动免疫**：双 so 分工判据（libnpprotect 单 JNI_OnLoad 导出=注册器 / libnpvmp 268KB=解释器引擎，NP 本体自护同款）+ 792 native 桩 + Apk-VM 3.2.26 报告；与 np4 结构同型（桩+lib so+RegisterNatives）本质差异 = so 内是自定义 ISA 而非机器码；诚实形态（无壳无劫持无防线，原生产物装机 PASS）；**免疫链形态无关性第二实证**——1.16.39 三门（预检/foreign 保/keep-native）对 native VM 直接生效零改动（np.manager.Protect VM 注入类 immune 保住 + 桩全保活 + 合成零），真机 PASS（pid 28061）；CVM 谱系战法总账：结构修复线（嫁接/合成/收割）攻壳形态，**免疫线（形态无关三门）覆盖一切诚实产物**——引擎形态（机器码 vs VM 字节码）不再是修复线需要理解的维度；重放锁扩至五战全绿（np5 入锁 96 行）。
 - Before adapting to a new environment, compare `exuvia --version` against these.

@@ -82,11 +82,14 @@ def battles(args):
                  ['np3-mem3\\classes%d.dex' % i for i in range(2, 14)]
     np4_dexes = ['np4-dex\\classes.dex'] + \
                  ['np4-dex\\classes%d.dex' % i for i in range(2, 14)]
+    np5_dexes = ['np5-dex\\classes.dex'] + \
+                 ['np5-dex\\classes%d.dex' % i for i in range(2, 14)]
     return {
         'b1': ('b1-target2.apk', b1_dexes, []),          # tosks 抽取重建族
         'np2': ('np2-dexvmp.apk', np2_dexes, []),        # CVM L3 跨 dex 载体
         'np3': ('np3-extract.apk', np3_dexes, []),       # dpt 抽取壳 + 三判据术后输入
         'np4': ('np4-dex2c.apk', np4_dexes, []),         # dex2c 无壳免疫
+        'np5': ('np5-vmp.apk', np5_dexes, []),           # NPVMP native VM 无壳免疫
     }
 
 
