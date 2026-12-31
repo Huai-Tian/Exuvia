@@ -855,7 +855,7 @@ mod tests {
             ..base_args()
         };
         let extras = vec![PathBuf::from(ap("/x/sub1.dex")), PathBuf::from(ap("/x/sub2.dex"))];
-        let cmd = repair_all_args(&args, &[PathBuf::from(ap("/x/main.doctor.dex"))], &extras);
+        let cmd = repair_all_args(&args, &[PathBuf::from(ap("/x/main.doctor.dex"))], &extras, false);
         // --dump / --extra-dex 各自恰好出现一次调用、值正确且保序
         let dump_pos: Vec<usize> = cmd.iter().enumerate()
             .filter(|(_, a)| *a == "--dump").map(|(i, _)| i).collect();
