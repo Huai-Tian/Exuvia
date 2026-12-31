@@ -1,0 +1,96 @@
+success = True
+error = None
+final_size = 21113856
+restore_count = 0
+stubsafe_count = 0
+shell_assets_removed = 12
+surgery_removed = None
+deweave_restored = 0
+hollow_filled = [0 items] 
+[hollow] C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes9.doctor.dex: 421 个 native 桩——无壳形态（manifest 完整/无壳类/无壳资产），dex2c 免疫模式：桩+so 为完整活体，原样发货不填体
+[hollow] C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes12.doctor.dex: 17 个 native 桩——无壳形态（manifest 完整/无壳类/无壳资产），dex2c 免疫模式：桩+so 为完整活体，原样发货不填体
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes.doctor.dex] immune: 3 foreign class(es) kept — no shell detected, dex2c/native-stub reference edges live in the .so
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes.doctor.dex] keep=2847 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes2.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes2.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes3.doctor.dex] keep=3876 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes3.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes4.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes4.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes5.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes5.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes6.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes6.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes7.doctor.dex] keep=3136 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes7.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes8.doctor.dex] keep=98 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes8.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes9.doctor.dex] keep=128 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes9.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes10.doctor.dex] keep=264 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes10.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes11.doctor.dex] keep=13 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes11.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes12.doctor.dex] keep=1 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes12.doctor.dex] no shell weaving found
+[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes13.doctor.dex] keep=1422 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes13.doctor.dex] no shell weaving found
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 14 native kept, 501 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final0.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes.doctor.dex] dexlib2 standard layout (5021048 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes2.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 865 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final1.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes2.doctor.dex] dexlib2 standard layout (9754504 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes3.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 8 native kept, 959 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final2.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes3.doctor.dex] dexlib2 standard layout (6039456 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes4.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 1014 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final3.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes4.doctor.dex] dexlib2 standard layout (8257476 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes5.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4315 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final4.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes5.doctor.dex] dexlib2 standard layout (11629692 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes6.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4808 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final5.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes6.doctor.dex] dexlib2 standard layout (12541288 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes7.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 3148 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final6.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes7.doctor.dex] dexlib2 standard layout (10298412 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes8.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 269 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final7.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes8.doctor.dex] dexlib2 standard layout (168280 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes9.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 421 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final8.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes9.doctor.dex] dexlib2 standard layout (178020 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes10.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final9.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes10.doctor.dex] dexlib2 standard layout (188368 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes11.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 66 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final10.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes11.doctor.dex] dexlib2 standard layout (46684 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes12.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 17 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final11.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes12.doctor.dex] dexlib2 standard layout (6264 bytes)
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes13.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 81 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk.stage_final12.dex
+[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes13.doctor.dex] dexlib2 standard layout (959332 bytes)
+[surgery] no wrapper launch attribute found
+[repair] shell assets removed: 12; shipped dexes: classes.dex, classes2.dex, classes3.dex, classes4.dex, classes5.dex, classes6.dex, classes7.dex, classes8.dex, classes9.dex, classes10.dex, classes11.dex, classes12.dex, classes13.dex (all entries 4-byte aligned)
+[sign] v2 signed -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np8.apk
+--- bulk ---
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes.doctor.dex]:[doctor count=1 sha=ab5ec6bf2f9151ea
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes10.doctor.dex]:[doctor count=1 sha=19f1e842b5b4ba94
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes11.doctor.dex]:[doctor count=1 sha=539d8333dbd38bcd
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes12.doctor.dex]:[doctor count=1 sha=74b25e0183d10e9a
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes13.doctor.dex]:[doctor count=1 sha=719183b529292d49
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes2.doctor.dex]:[doctor count=1 sha=48b11703bae13468
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes3.doctor.dex]:[doctor count=1 sha=91fd4f28531aa8fe
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes4.doctor.dex]:[doctor count=1 sha=b8eacfaa2dbb6da9
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes5.doctor.dex]:[doctor count=1 sha=4d7d118e986f973a
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes6.doctor.dex]:[doctor count=1 sha=34373e0681e91ed3
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes7.doctor.dex]:[doctor count=1 sha=daa327b9ab668b0e
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes8.doctor.dex]:[doctor count=1 sha=3230e68a4fcd5b57
+BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes9.doctor.dex]:[doctor count=1 sha=44e2705f3caf389e
+BULK [doctor]:[doctor count=39 sha=910ebf7341646766
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes.doctor.dex]:keep-native count=14 sha=7530355c47721ee9
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes.doctor.dex]:keep-nopwall count=501 sha=cef4d6dabf7daf52
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes11.doctor.dex]:keep-native count=66 sha=d33b8173d0888680
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes12.doctor.dex]:keep-native count=17 sha=4d89663e02fe3cf5
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes13.doctor.dex]:keep-native count=81 sha=547c6efd4644bc63
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes2.doctor.dex]:keep-nopwall count=865 sha=9954115719bb79a2
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes3.doctor.dex]:keep-native count=8 sha=82de519c79f74f94
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes3.doctor.dex]:keep-nopwall count=959 sha=acc4add29cd98992
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes4.doctor.dex]:keep-nopwall count=1014 sha=39b3ff9fb384980a
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes5.doctor.dex]:keep-nopwall count=4315 sha=2f2e64c3df06ac06
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes6.doctor.dex]:keep-nopwall count=4808 sha=a43db0c0f266d07b
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes7.doctor.dex]:keep-nopwall count=3148 sha=f0bff6f07d9d5786
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes8.doctor.dex]:keep-native count=269 sha=dad1c4820e4b4ef0
+BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np8-dex\classes9.doctor.dex]:keep-native count=421 sha=cfb2b9dbf2c253b0

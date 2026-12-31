@@ -685,7 +685,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.16.44
+SKILL_VERSION: 1.16.45
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -717,4 +717,5 @@ session_version: 1
 - 1.16.42: NP 控制流混淆 8.0 首战毕业（第十七战·NP 第六形态·最干净一战）——**分诊天然透明免疫**（零代码改动 + 免疫门未触发 + 分诊零 foreign）：判型 = DEX优化（Jar2Dex D8 全量重编译）+ 扁平化 2.0（保护面 dex 膨胀 +159%~+280 倍）+ 数字混淆 + 指令替换 + **Unicode 不可见字符隐名辅助类**（~1418 个藏 android.support/androidx 库命名空间——NP 本体自护同款手法借库生态藏污）；纯 Java 层（DELTA native+0 nocode+0）、baksmali 13 dex 全量零错误（NP 混淆器实现质量过关，无 NP3 refiller 式截断前科复发）；隐名类被 LIB_PREFIXES/混淆短名判据自然 keep——混淆族对修复线**结构性透明**（不搬方法体/不加载体/不改引用结构，只在方法体内重排指令+生成同生态辅助类）；真机双 PASS（原产 29959 + 免疫成品 30642）；重放锁扩至六战全绿（np6 入锁 93 行）。NP 六形态全毕业，仅剩：一键保护 / 超级混淆 5.0。
 - 1.16.43: NP 超级混淆 5.0 首战毕业（第十八战·NP 第七形态·混淆谱正交维度收口）——**符号重命名引擎判型 + 分诊天然透明**：与控制流混淆 8.0 正交（名字替换 vs 指令重排）；super_report.json 金证据（renamedClasses 191 / renamedFields 360 / 反射安全保留面 195 方法+103 字段名 / unresolved 25 诚实报告）+ mapping.txt（`Auxiliary$$ExternalSyntheticLambda0 → ۠ۥۦ` Unicode 隐名字典 ProGuard 血统）+ 双报告 = 病理定位资产；结构零变化（类数/方法数与基包全等、DELTA native+0 nocode+0、baksmali 13 dex 全绿）——**重命名不触碰任何修复线判据**（引用图/可达性/结构全保持），分诊零 foreign、零手术、零合成；真机双 PASS（原产 1025 + 成品 1555）；重放锁扩至七战全绿。NP 生态收官总账：七形态全毕业——加密族（字符串加密/资源 ID）✓、CVM 谱系（Dex 虚拟化 L3/APK-VM native L2）✓✓、翻译族（DEX2C）✓、壳族（函数抽取壳）✓、混淆族（控制流 8.0/重命名 5.0）✓✓；战法谱三级定稿（结构修复/免疫门/天然透明）；仅剩一键保护（组合拳形态，预期=已毕业形态叠加）。
 - 1.16.44: 重放锁可移植性语义（维护者边界勘定）——金锁输入样本天然维护者机资产（商业加固器产物 user-side，与 dexlib jar 同政策，仓库只运源码与金样）；金样在仓内 = 冻结证据 + PR 行为变更的 review 可见 diff（不跑也挡静默漂移）；可移植 CI = 合成 selftest 职责，金锁跑在管线改动落地的机器——**修 bug**：无样本机全 SKIP 曾冒充 ALL LOCKED，现 NOT EXERCISED 大声失败（跳过≠通过）+ 部分跳过透明注记（ALL LOCKED (N/7 runnable)）；docstring 边界入册。
+- 1.16.45: **NP 生态完全收官**（第十九战·一键组合拳终验）——组合 = 控制流 8.0 → DEX2C → VM 三 pass 串联（加工顺序用户实报）：三报告共存 + **三 so 共存**（libstub 6.7MB——翻译控制流膨胀体 / npvmp+npprotect VM 双 so）+ native+865 桩（np4∪np5 并集 + 控制流辅助类也被后续 pass 处理 81 个）+ 双运行时桥同包（np.dcc.protect.EntryPoint + np.manager.Protect）；baksmali 13 dex 全绿（组合引擎栈健康）；**免疫链终考 PASS**——零代码改动吃下组合拳（immune: 3 foreign kept 双桥全保 + keep-native 桩全保活），真机双 PASS（原产 6924 + 成品 7723）；重放锁八战全绿（8/8）。**NP 战役总账（八战·两厂商·CVM 三层谱系全免疫）**：tosks（B1 采集+修复全链）+ NP 七形态（字符串加密/Dex 虚拟化/函数抽取壳/DEX2C/APK-VM/控制流 8.0/重命名 5.0）+ 组合拳；战法谱三级（结构修复 b1-np3 / 免疫门 np4-np5+np8 / 天然透明 np6-np7）；方法论资产：跨 dex 载体回收、三判据家族（ClassGraft）、无壳预检门、成员级手术、maps 页替换收割、重放回归锁。NP 生态关闭；下一前沿候选：MT（保护线已下架待侦察）/ 资源加密线（3.0/内容加密/RES 混淆）/ milk 变体 / DEX2C PRO。
 - Before adapting to a new environment, compare `exuvia --version` against these.
