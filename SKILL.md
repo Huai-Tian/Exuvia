@@ -685,7 +685,7 @@ Example (CI fixture):
 ## 11. Version anchors
 
 ```text
-SKILL_VERSION: 1.16.42
+SKILL_VERSION: 1.16.43
 handoff_version: 1    goal_version: 1    proposal_version: 1
 workorder_version: 5    manifest_version: 2    hygiene_version: 3
 session_version: 1
@@ -715,4 +715,5 @@ session_version: 1
 - 1.16.40: 战役重放回归锁（维护者方法论质疑的机器化收口）——"打新靶会不会漂离旧靶"的答案制度化：trackb/replay_suite.py + golden/ 四战金样（b1 tosks / np2 CVM-L3 / np3 dpt 抽取壳 / np4 dex2c 免疫），重放 = 纯本地确定性计算（零设备，~20s/战），判决行家族（clean/hollow/surgery/rsynth/deweave/stubsafe 汇总/shipped/sign + JSON 汇总域）精确比对 + 大宗行（keep-*/restore/doctor）count+sha256 排序哈希压缩；temp 路径归一。**确定性实证**（连续两轮四战逐行一致）+ **历史交叉验证**（b1 金样合成计数 0/1/0/0/1/0/0/7/0、壳资产 4、np2 classes14 salvaged 974、np3 ProxyApplication 手术、np4 final_size=18925922 与历史 PASS run 逐位一致）——1.16.36-39 全部改动对旧靶零漂移的机械证据。**设计法则入册**：管线改动两分类——守卫条件分支（新世界行为藏世界检测后面，1.16.36/39 形态）与共享谓词改宽（wall/LIB 表，高危类，须全量重放+真机）；金样纪律：--update-golden 仅允许伴随显式行为变更记账，静默漂移 = 门禁失败。
 - 1.16.41: NP APK-VM 首战毕业（第十六战·NP 第五形态）——**NPVMP native 解释器级 VM 判型 + 零代码改动免疫**：双 so 分工判据（libnpprotect 单 JNI_OnLoad 导出=注册器 / libnpvmp 268KB=解释器引擎，NP 本体自护同款）+ 792 native 桩 + Apk-VM 3.2.26 报告；与 np4 结构同型（桩+lib so+RegisterNatives）本质差异 = so 内是自定义 ISA 而非机器码；诚实形态（无壳无劫持无防线，原生产物装机 PASS）；**免疫链形态无关性第二实证**——1.16.39 三门（预检/foreign 保/keep-native）对 native VM 直接生效零改动（np.manager.Protect VM 注入类 immune 保住 + 桩全保活 + 合成零），真机 PASS（pid 28061）；CVM 谱系战法总账：结构修复线（嫁接/合成/收割）攻壳形态，**免疫线（形态无关三门）覆盖一切诚实产物**——引擎形态（机器码 vs VM 字节码）不再是修复线需要理解的维度；重放锁扩至五战全绿（np5 入锁 96 行）。
 - 1.16.42: NP 控制流混淆 8.0 首战毕业（第十七战·NP 第六形态·最干净一战）——**分诊天然透明免疫**（零代码改动 + 免疫门未触发 + 分诊零 foreign）：判型 = DEX优化（Jar2Dex D8 全量重编译）+ 扁平化 2.0（保护面 dex 膨胀 +159%~+280 倍）+ 数字混淆 + 指令替换 + **Unicode 不可见字符隐名辅助类**（~1418 个藏 android.support/androidx 库命名空间——NP 本体自护同款手法借库生态藏污）；纯 Java 层（DELTA native+0 nocode+0）、baksmali 13 dex 全量零错误（NP 混淆器实现质量过关，无 NP3 refiller 式截断前科复发）；隐名类被 LIB_PREFIXES/混淆短名判据自然 keep——混淆族对修复线**结构性透明**（不搬方法体/不加载体/不改引用结构，只在方法体内重排指令+生成同生态辅助类）；真机双 PASS（原产 29959 + 免疫成品 30642）；重放锁扩至六战全绿（np6 入锁 93 行）。NP 六形态全毕业，仅剩：一键保护 / 超级混淆 5.0。
+- 1.16.43: NP 超级混淆 5.0 首战毕业（第十八战·NP 第七形态·混淆谱正交维度收口）——**符号重命名引擎判型 + 分诊天然透明**：与控制流混淆 8.0 正交（名字替换 vs 指令重排）；super_report.json 金证据（renamedClasses 191 / renamedFields 360 / 反射安全保留面 195 方法+103 字段名 / unresolved 25 诚实报告）+ mapping.txt（`Auxiliary$$ExternalSyntheticLambda0 → ۠ۥۦ` Unicode 隐名字典 ProGuard 血统）+ 双报告 = 病理定位资产；结构零变化（类数/方法数与基包全等、DELTA native+0 nocode+0、baksmali 13 dex 全绿）——**重命名不触碰任何修复线判据**（引用图/可达性/结构全保持），分诊零 foreign、零手术、零合成；真机双 PASS（原产 1025 + 成品 1555）；重放锁扩至七战全绿。NP 生态收官总账：七形态全毕业——加密族（字符串加密/资源 ID）✓、CVM 谱系（Dex 虚拟化 L3/APK-VM native L2）✓✓、翻译族（DEX2C）✓、壳族（函数抽取壳）✓、混淆族（控制流 8.0/重命名 5.0）✓✓；战法谱三级定稿（结构修复/免疫门/天然透明）；仅剩一键保护（组合拳形态，预期=已毕业形态叠加）。
 - Before adapting to a new environment, compare `exuvia --version` against these.

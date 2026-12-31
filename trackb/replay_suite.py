@@ -86,6 +86,8 @@ def battles(args):
                  ['np5-dex\\classes%d.dex' % i for i in range(2, 14)]
     np6_dexes = ['np6-dex\\classes.dex'] + \
                  ['np6-dex\\classes%d.dex' % i for i in range(2, 14)]
+    np7_dexes = ['np7-dex\\classes.dex'] + \
+                 ['np7-dex\\classes%d.dex' % i for i in range(2, 14)]
     return {
         'b1': ('b1-target2.apk', b1_dexes, []),          # tosks 抽取重建族
         'np2': ('np2-dexvmp.apk', np2_dexes, []),        # CVM L3 跨 dex 载体
@@ -93,6 +95,7 @@ def battles(args):
         'np4': ('np4-dex2c.apk', np4_dexes, []),         # dex2c 无壳免疫
         'np5': ('np5-vmp.apk', np5_dexes, []),           # NPVMP native VM 无壳免疫
         'np6': ('np6-flow.apk', np6_dexes, []),         # 控制流混淆 8.0 天然透明
+        'np7': ('np7-super.apk', np7_dexes, []),         # 超级混淆 5.0 重命名引擎透明
     }
 
 
