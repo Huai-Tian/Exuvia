@@ -20,7 +20,9 @@ Usage:
   replay_suite.py --update-golden --battle np2
 
 Golden files: trackb/golden/<battle>.golden — reviewable text. Two families:
-  VERDICT lines — exact, order-preserving, temp-path-normalized
+  VERDICT lines — exact, order-preserving, path-normalized
+  (temp workspaces as <TMP>, the sample lab dir as <LAB> — maintainer
+  machine paths never freeze into goldens)
   BULK summaries — families too large to inline (keep-nopwall/keep-native/
   restore/doctor per-method lines) collapse to count + sha256(sorted lines),
   so a drift is caught AND localized by count, without megabyte goldens.
@@ -74,8 +76,13 @@ _TMP_RE = re.compile(
     r'[A-Za-z]:\\[^\s"\\]*(?:\\[^\s"\\]*)*?\\exuvia-repair\\[0-9a-f]+')
 
 
-def _norm(line):
-    return _TMP_RE.sub('<TMP>', line)
+def _norm(line, lab=None):
+    line = _TMP_RE.sub('<TMP>', line)
+    if lab:
+        # 输入样本/产物路径的 lab 前缀归一（1.16.47 release 清理：金样不再冻结
+        # 维护者机绝对路径；盘符与用户名永不入库，跨机 review 只看相对语义）。
+        line = line.replace(lab + os.sep, '<LAB>' + os.sep)
+    return line
 
 
 def _labdir(args, p):
@@ -115,7 +122,7 @@ def battles(args):
     }
 
 
-def extract_verdicts(result_json_text):
+def extract_verdicts(result_json_text, lab=None):
     """JSON stdout of `exuvia repair` -> (verdict lines, bulk summaries)."""
     res = json.loads(result_json_text)
     verdict = []
@@ -126,7 +133,7 @@ def extract_verdicts(result_json_text):
         if k in res:
             v = res[k]
             if isinstance(v, list):
-                verdict.append('%s = [%d items] %s' % (k, len(v), '; '.join(_norm(x) for x in v[:8])))
+                verdict.append('%s = [%d items] %s' % (k, len(v), '; '.join(_norm(x, lab) for x in v[:8])))
             else:
                 verdict.append('%s = %s' % (k, v))
     bulk = {}
@@ -134,7 +141,7 @@ def extract_verdicts(result_json_text):
         line = line.strip()
         if not line:
             continue
-        n = _norm(line)
+        n = _norm(line, lab)
         if any(re.search(p, n) for p in _VERDICT_RE):
             verdict.append(n)
         elif any(m in n for m in _BULK_MARKS):
@@ -163,7 +170,7 @@ def run_battle(args, name, packed, dexes, extra):
     r = subprocess.run(cmd, capture_output=True, timeout=3600, env=env)
     out = r.stdout.decode('utf-8', 'replace')
     try:
-        verdict, bulk = extract_verdicts(out)
+        verdict, bulk = extract_verdicts(out, args.lab)
     except json.JSONDecodeError as e:
         print('[replay:%s] FAILED — stdout is not JSON (%s)' % (name, e))
         print(out[-2000:])

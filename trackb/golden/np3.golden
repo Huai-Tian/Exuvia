@@ -7,87 +7,87 @@ shell_assets_removed = 1
 surgery_removed = detect.screenshot.shell.ProxyApplication
 deweave_restored = 0
 hollow_filled = [0 items] 
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes.doctor.dex] keep=2844 (0 boot-prefixed) shell=0 foreign=50 -> cleaned
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes2.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes2.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes3.doctor.dex] keep=3876 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes3.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes4.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes4.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes5.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes5.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes6.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes6.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes7.doctor.dex] keep=3136 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes7.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes8.doctor.dex] keep=98 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes8.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes9.doctor.dex] keep=128 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes9.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes10.doctor.dex] keep=264 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes10.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes11.doctor.dex] keep=13 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes11.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes12.doctor.dex] keep=1 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes12.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes13.doctor.dex] keep=4 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes13.doctor.dex] no shell weaving found
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 501 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final0.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes.doctor.dex] dexlib2 standard layout (5020028 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes2.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 865 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final1.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes2.doctor.dex] dexlib2 standard layout (9754504 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes3.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 8 native kept, 959 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final2.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes3.doctor.dex] dexlib2 standard layout (6039456 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes4.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 1014 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final3.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes4.doctor.dex] dexlib2 standard layout (8257476 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes5.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4315 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final4.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes5.doctor.dex] dexlib2 standard layout (11629692 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes6.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4808 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final5.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes6.doctor.dex] dexlib2 standard layout (12541288 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes7.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 3148 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final6.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes7.doctor.dex] dexlib2 standard layout (10298412 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes8.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final7.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes8.doctor.dex] dexlib2 standard layout (189568 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes9.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final8.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes9.doctor.dex] dexlib2 standard layout (186424 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes10.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final9.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes10.doctor.dex] dexlib2 standard layout (188276 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes11.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final10.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes11.doctor.dex] dexlib2 standard layout (37604 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes12.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 3 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final11.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes12.doctor.dex] dexlib2 standard layout (5568 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes13.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk.stage_final12.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes13.doctor.dex] dexlib2 standard layout (3368 bytes)
+[clean:<LAB>\np3-mem3\classes.doctor.dex] keep=2844 (0 boot-prefixed) shell=0 foreign=50 -> cleaned
+[deweave:<LAB>\np3-mem3\classes.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes2.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes2.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes3.doctor.dex] keep=3876 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes3.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes4.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes4.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes5.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes5.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes6.doctor.dex] keep=4500 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes6.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes7.doctor.dex] keep=3136 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes7.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes8.doctor.dex] keep=98 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes8.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes9.doctor.dex] keep=128 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes9.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes10.doctor.dex] keep=264 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes10.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes11.doctor.dex] keep=13 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes11.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes12.doctor.dex] keep=1 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes12.doctor.dex] no shell weaving found
+[clean:<LAB>\np3-mem3\classes13.doctor.dex] keep=4 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\np3-mem3\classes13.doctor.dex] no shell weaving found
+[stubsafe:<LAB>\np3-mem3\classes.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 501 nop-wall kept -> <LAB>\replay\np3.apk.stage_final0.dex
+[stubsafe:<LAB>\np3-mem3\classes.doctor.dex] dexlib2 standard layout (5020028 bytes)
+[stubsafe:<LAB>\np3-mem3\classes2.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 865 nop-wall kept -> <LAB>\replay\np3.apk.stage_final1.dex
+[stubsafe:<LAB>\np3-mem3\classes2.doctor.dex] dexlib2 standard layout (9754504 bytes)
+[stubsafe:<LAB>\np3-mem3\classes3.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 8 native kept, 959 nop-wall kept -> <LAB>\replay\np3.apk.stage_final2.dex
+[stubsafe:<LAB>\np3-mem3\classes3.doctor.dex] dexlib2 standard layout (6039456 bytes)
+[stubsafe:<LAB>\np3-mem3\classes4.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 1014 nop-wall kept -> <LAB>\replay\np3.apk.stage_final3.dex
+[stubsafe:<LAB>\np3-mem3\classes4.doctor.dex] dexlib2 standard layout (8257476 bytes)
+[stubsafe:<LAB>\np3-mem3\classes5.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4315 nop-wall kept -> <LAB>\replay\np3.apk.stage_final4.dex
+[stubsafe:<LAB>\np3-mem3\classes5.doctor.dex] dexlib2 standard layout (11629692 bytes)
+[stubsafe:<LAB>\np3-mem3\classes6.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4808 nop-wall kept -> <LAB>\replay\np3.apk.stage_final5.dex
+[stubsafe:<LAB>\np3-mem3\classes6.doctor.dex] dexlib2 standard layout (12541288 bytes)
+[stubsafe:<LAB>\np3-mem3\classes7.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 3148 nop-wall kept -> <LAB>\replay\np3.apk.stage_final6.dex
+[stubsafe:<LAB>\np3-mem3\classes7.doctor.dex] dexlib2 standard layout (10298412 bytes)
+[stubsafe:<LAB>\np3-mem3\classes8.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> <LAB>\replay\np3.apk.stage_final7.dex
+[stubsafe:<LAB>\np3-mem3\classes8.doctor.dex] dexlib2 standard layout (189568 bytes)
+[stubsafe:<LAB>\np3-mem3\classes9.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4 nop-wall kept -> <LAB>\replay\np3.apk.stage_final8.dex
+[stubsafe:<LAB>\np3-mem3\classes9.doctor.dex] dexlib2 standard layout (186424 bytes)
+[stubsafe:<LAB>\np3-mem3\classes10.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 0 nop-wall kept -> <LAB>\replay\np3.apk.stage_final9.dex
+[stubsafe:<LAB>\np3-mem3\classes10.doctor.dex] dexlib2 standard layout (188276 bytes)
+[stubsafe:<LAB>\np3-mem3\classes11.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> <LAB>\replay\np3.apk.stage_final10.dex
+[stubsafe:<LAB>\np3-mem3\classes11.doctor.dex] dexlib2 standard layout (37604 bytes)
+[stubsafe:<LAB>\np3-mem3\classes12.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 3 native kept, 0 nop-wall kept -> <LAB>\replay\np3.apk.stage_final11.dex
+[stubsafe:<LAB>\np3-mem3\classes12.doctor.dex] dexlib2 standard layout (5568 bytes)
+[stubsafe:<LAB>\np3-mem3\classes13.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> <LAB>\replay\np3.apk.stage_final12.dex
+[stubsafe:<LAB>\np3-mem3\classes13.doctor.dex] dexlib2 standard layout (3368 bytes)
 [surgery] removed android:name="detect.screenshot.shell.ProxyApplication" (attr @0x12f0)
 [surgery] removed android:appComponentFactory="detect.screenshot.shell.ProxyComponentFactory" (attr @0x1368)
 [repair] shell assets removed: 1; shipped dexes: classes.dex, classes2.dex, classes3.dex, classes4.dex, classes5.dex, classes6.dex, classes7.dex, classes8.dex, classes9.dex, classes10.dex, classes11.dex, classes12.dex, classes13.dex (all entries 4-byte aligned)
-[sign] v2 signed -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\np3.apk
+[sign] v2 signed -> <LAB>\replay\np3.apk
 --- bulk ---
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes.doctor.dex]:[doctor count=1 sha=b985dc78b92e2a7e
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes10.doctor.dex]:[doctor count=1 sha=7dbd64e7a5de471e
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes11.doctor.dex]:[doctor count=1 sha=11a2b27e84173d08
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes12.doctor.dex]:[doctor count=1 sha=5ebce7d0e209e050
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes13.doctor.dex]:[doctor count=1 sha=0f8fe53e7b2e3d4d
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes2.doctor.dex]:[doctor count=1 sha=a25c577635c3ab12
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes3.doctor.dex]:[doctor count=1 sha=eeca66bcd9a3a854
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes4.doctor.dex]:[doctor count=1 sha=353e01d45bc8e70c
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes5.doctor.dex]:[doctor count=1 sha=3a5fabd81d006b80
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes6.doctor.dex]:[doctor count=1 sha=aee485f0d64253df
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes7.doctor.dex]:[doctor count=1 sha=44755705c5d590a9
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes8.doctor.dex]:[doctor count=1 sha=8fcc8c7cb9776432
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes9.doctor.dex]:[doctor count=1 sha=76ce3b05323a11dd
-BULK [doctor]:[doctor count=39 sha=8a9fe32724e35521
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes.doctor.dex]:keep-nopwall count=501 sha=2403bebca9bee093
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes11.doctor.dex]:keep-nopwall count=2 sha=63fbbca9a94f67c9
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes12.doctor.dex]:keep-native count=3 sha=4a146af27a55b72e
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes13.doctor.dex]:keep-nopwall count=2 sha=18966a55f7ae1a30
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes2.doctor.dex]:keep-nopwall count=865 sha=dfa3cfa108c6fbe9
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes3.doctor.dex]:keep-native count=8 sha=c0e47352de233e36
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes3.doctor.dex]:keep-nopwall count=959 sha=73ff1ab6cd997bc8
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes4.doctor.dex]:keep-nopwall count=1014 sha=f68f8d3c98a7867d
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes5.doctor.dex]:keep-nopwall count=4315 sha=1d77e3ec41163146
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes6.doctor.dex]:keep-nopwall count=4808 sha=fb33598d1ede549c
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes7.doctor.dex]:keep-nopwall count=3148 sha=66fe2faab452af7d
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes8.doctor.dex]:keep-nopwall count=2 sha=6ccc7e93251413a2
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\np3-mem3\classes9.doctor.dex]:keep-nopwall count=4 sha=2a0588b8575b1d26
+BULK [doctor:<LAB>\np3-mem3\classes.doctor.dex]:[doctor count=1 sha=d731b3f561f22307
+BULK [doctor:<LAB>\np3-mem3\classes10.doctor.dex]:[doctor count=1 sha=a9ce92a6aed82f54
+BULK [doctor:<LAB>\np3-mem3\classes11.doctor.dex]:[doctor count=1 sha=866bd42133f18675
+BULK [doctor:<LAB>\np3-mem3\classes12.doctor.dex]:[doctor count=1 sha=56a9a4ed88b67e0e
+BULK [doctor:<LAB>\np3-mem3\classes13.doctor.dex]:[doctor count=1 sha=fa4b539148244f54
+BULK [doctor:<LAB>\np3-mem3\classes2.doctor.dex]:[doctor count=1 sha=ec13eb73cfde3369
+BULK [doctor:<LAB>\np3-mem3\classes3.doctor.dex]:[doctor count=1 sha=c4365a6279395be1
+BULK [doctor:<LAB>\np3-mem3\classes4.doctor.dex]:[doctor count=1 sha=25bb14e1cc041029
+BULK [doctor:<LAB>\np3-mem3\classes5.doctor.dex]:[doctor count=1 sha=84e9fb1a137fa420
+BULK [doctor:<LAB>\np3-mem3\classes6.doctor.dex]:[doctor count=1 sha=8d343ec313f9b38e
+BULK [doctor:<LAB>\np3-mem3\classes7.doctor.dex]:[doctor count=1 sha=8262117778a83964
+BULK [doctor:<LAB>\np3-mem3\classes8.doctor.dex]:[doctor count=1 sha=7c2985ad313ca67d
+BULK [doctor:<LAB>\np3-mem3\classes9.doctor.dex]:[doctor count=1 sha=1f8c2e7409c8e204
+BULK [doctor]:[doctor count=39 sha=7fb34d0c7305dfad
+BULK [stubsafe:<LAB>\np3-mem3\classes.doctor.dex]:keep-nopwall count=501 sha=d38a740b0363953c
+BULK [stubsafe:<LAB>\np3-mem3\classes11.doctor.dex]:keep-nopwall count=2 sha=052d40b0688fc776
+BULK [stubsafe:<LAB>\np3-mem3\classes12.doctor.dex]:keep-native count=3 sha=0909d2f81ca00dc5
+BULK [stubsafe:<LAB>\np3-mem3\classes13.doctor.dex]:keep-nopwall count=2 sha=c1789b60728380a2
+BULK [stubsafe:<LAB>\np3-mem3\classes2.doctor.dex]:keep-nopwall count=865 sha=0e085e805ec51e8d
+BULK [stubsafe:<LAB>\np3-mem3\classes3.doctor.dex]:keep-native count=8 sha=5cdf28a69ed46c93
+BULK [stubsafe:<LAB>\np3-mem3\classes3.doctor.dex]:keep-nopwall count=959 sha=665a2e51385b2802
+BULK [stubsafe:<LAB>\np3-mem3\classes4.doctor.dex]:keep-nopwall count=1014 sha=f95deaf1a8a3bebe
+BULK [stubsafe:<LAB>\np3-mem3\classes5.doctor.dex]:keep-nopwall count=4315 sha=c37d07571b95d7b5
+BULK [stubsafe:<LAB>\np3-mem3\classes6.doctor.dex]:keep-nopwall count=4808 sha=8844cd0877884682
+BULK [stubsafe:<LAB>\np3-mem3\classes7.doctor.dex]:keep-nopwall count=3148 sha=0938c90d7f106ad4
+BULK [stubsafe:<LAB>\np3-mem3\classes8.doctor.dex]:keep-nopwall count=2 sha=f4adf58e31f203f1
+BULK [stubsafe:<LAB>\np3-mem3\classes9.doctor.dex]:keep-nopwall count=4 sha=93588f50e09d6cdc

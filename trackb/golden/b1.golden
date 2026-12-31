@@ -9,67 +9,67 @@ deweave_restored = 0
 hollow_filled = [0 items] 
 [hollow] shell detected (manifest-hijack:1, shell-assets:4) — de-shelling is real, stubs are orphans, fill path engaged
 [hollow] shell so: assets/libtosks_a64.so
-[hollow] C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\hidden1.doctor.dex: 8 个 native 零 .so 证据——合法 JNI，原样保留
-[hollow] C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f8.doctor.dex: 10 个 native 零 .so 证据——合法 JNI，原样保留
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f1.doctor.dex] keep=2844 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f1.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\hidden1.doctor.dex] keep=8376 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\hidden1.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f2.doctor.dex] keep=16636 (0 boot-prefixed) shell=0 foreign=4 -> cleaned
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f2.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f3.doctor.dex] keep=98 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f3.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f4.doctor.dex] keep=128 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f4.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f5.doctor.dex] keep=264 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f5.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f6.doctor.dex] app=0 boot=568 shell=0 foreign=0 -> whole-dex verdict deferred (cross-dex salvage check)
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f7.doctor.dex] keep=13 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f7.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f8.doctor.dex] keep=1 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f8.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f9.doctor.dex] keep=4 (0 boot-prefixed) shell=0 foreign=0 -> already pure
-[deweave:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f9.doctor.dex] no shell weaving found
-[clean:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f6.doctor.dex] app=0 -> pollution dex dropped whole (no cross-dex reference evidence)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f1.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 501 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\b1.apk.stage_final0.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f1.doctor.dex] dexlib2 standard layout (5020076 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\hidden1.doctor.dex] stubsafe: 1 method(s) synthesized, 0 ctor-stub(s), 8 native kept, 1824 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\b1.apk.stage_final1.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\hidden1.doctor.dex] dexlib2 standard layout (15592084 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f2.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 13285 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\b1.apk.stage_final2.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f2.doctor.dex] dexlib2 standard layout (41478012 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f3.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\b1.apk.stage_final3.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f3.doctor.dex] dexlib2 standard layout (189568 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f4.doctor.dex] stubsafe: 1 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\b1.apk.stage_final4.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f4.doctor.dex] dexlib2 standard layout (186424 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f5.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\b1.apk.stage_final5.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f5.doctor.dex] dexlib2 standard layout (188276 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f7.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\b1.apk.stage_final6.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f7.doctor.dex] dexlib2 standard layout (37604 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f8.doctor.dex] stubsafe: 7 method(s) synthesized, 0 ctor-stub(s), 3 native kept, 0 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\b1.apk.stage_final7.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f8.doctor.dex] dexlib2 standard layout (5568 bytes)
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f9.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\b1.apk.stage_final8.dex
-[stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f9.doctor.dex] dexlib2 standard layout (3368 bytes)
+[hollow] <LAB>\b1-dexdata2\hidden1.doctor.dex: 8 个 native 零 .so 证据——合法 JNI，原样保留
+[hollow] <LAB>\b1-dexdata2\f8.doctor.dex: 10 个 native 零 .so 证据——合法 JNI，原样保留
+[clean:<LAB>\b1-dexdata2\f1.doctor.dex] keep=2844 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\b1-dexdata2\f1.doctor.dex] no shell weaving found
+[clean:<LAB>\b1-dexdata2\hidden1.doctor.dex] keep=8376 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\b1-dexdata2\hidden1.doctor.dex] no shell weaving found
+[clean:<LAB>\b1-dexdata2\f2.doctor.dex] keep=16636 (0 boot-prefixed) shell=0 foreign=4 -> cleaned
+[deweave:<LAB>\b1-dexdata2\f2.doctor.dex] no shell weaving found
+[clean:<LAB>\b1-dexdata2\f3.doctor.dex] keep=98 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\b1-dexdata2\f3.doctor.dex] no shell weaving found
+[clean:<LAB>\b1-dexdata2\f4.doctor.dex] keep=128 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\b1-dexdata2\f4.doctor.dex] no shell weaving found
+[clean:<LAB>\b1-dexdata2\f5.doctor.dex] keep=264 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\b1-dexdata2\f5.doctor.dex] no shell weaving found
+[clean:<LAB>\b1-dexdata2\f6.doctor.dex] app=0 boot=568 shell=0 foreign=0 -> whole-dex verdict deferred (cross-dex salvage check)
+[clean:<LAB>\b1-dexdata2\f7.doctor.dex] keep=13 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\b1-dexdata2\f7.doctor.dex] no shell weaving found
+[clean:<LAB>\b1-dexdata2\f8.doctor.dex] keep=1 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\b1-dexdata2\f8.doctor.dex] no shell weaving found
+[clean:<LAB>\b1-dexdata2\f9.doctor.dex] keep=4 (0 boot-prefixed) shell=0 foreign=0 -> already pure
+[deweave:<LAB>\b1-dexdata2\f9.doctor.dex] no shell weaving found
+[clean:<LAB>\b1-dexdata2\f6.doctor.dex] app=0 -> pollution dex dropped whole (no cross-dex reference evidence)
+[stubsafe:<LAB>\b1-dexdata2\f1.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 501 nop-wall kept -> <LAB>\replay\b1.apk.stage_final0.dex
+[stubsafe:<LAB>\b1-dexdata2\f1.doctor.dex] dexlib2 standard layout (5020076 bytes)
+[stubsafe:<LAB>\b1-dexdata2\hidden1.doctor.dex] stubsafe: 1 method(s) synthesized, 0 ctor-stub(s), 8 native kept, 1824 nop-wall kept -> <LAB>\replay\b1.apk.stage_final1.dex
+[stubsafe:<LAB>\b1-dexdata2\hidden1.doctor.dex] dexlib2 standard layout (15592084 bytes)
+[stubsafe:<LAB>\b1-dexdata2\f2.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 13285 nop-wall kept -> <LAB>\replay\b1.apk.stage_final2.dex
+[stubsafe:<LAB>\b1-dexdata2\f2.doctor.dex] dexlib2 standard layout (41478012 bytes)
+[stubsafe:<LAB>\b1-dexdata2\f3.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> <LAB>\replay\b1.apk.stage_final3.dex
+[stubsafe:<LAB>\b1-dexdata2\f3.doctor.dex] dexlib2 standard layout (189568 bytes)
+[stubsafe:<LAB>\b1-dexdata2\f4.doctor.dex] stubsafe: 1 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 4 nop-wall kept -> <LAB>\replay\b1.apk.stage_final4.dex
+[stubsafe:<LAB>\b1-dexdata2\f4.doctor.dex] dexlib2 standard layout (186424 bytes)
+[stubsafe:<LAB>\b1-dexdata2\f5.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 0 nop-wall kept -> <LAB>\replay\b1.apk.stage_final5.dex
+[stubsafe:<LAB>\b1-dexdata2\f5.doctor.dex] dexlib2 standard layout (188276 bytes)
+[stubsafe:<LAB>\b1-dexdata2\f7.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> <LAB>\replay\b1.apk.stage_final6.dex
+[stubsafe:<LAB>\b1-dexdata2\f7.doctor.dex] dexlib2 standard layout (37604 bytes)
+[stubsafe:<LAB>\b1-dexdata2\f8.doctor.dex] stubsafe: 7 method(s) synthesized, 0 ctor-stub(s), 3 native kept, 0 nop-wall kept -> <LAB>\replay\b1.apk.stage_final7.dex
+[stubsafe:<LAB>\b1-dexdata2\f8.doctor.dex] dexlib2 standard layout (5568 bytes)
+[stubsafe:<LAB>\b1-dexdata2\f9.doctor.dex] stubsafe: 0 method(s) synthesized, 0 ctor-stub(s), 0 native kept, 2 nop-wall kept -> <LAB>\replay\b1.apk.stage_final8.dex
+[stubsafe:<LAB>\b1-dexdata2\f9.doctor.dex] dexlib2 standard layout (3368 bytes)
 [surgery] removed android:name="com.tosks.jiagu.StubApp" (attr @0x13a4)
 [repair] shell assets removed: 4; shipped dexes: classes.dex, classes2.dex, classes3.dex, classes4.dex, classes5.dex, classes6.dex, classes7.dex, classes8.dex, classes9.dex, classes10.dex, classes11.dex, classes12.dex, classes13.dex (all entries 4-byte aligned)
-[sign] v2 signed -> C:\Users\User\Documents\workspace\chrysalis-lab\replay\b1.apk
+[sign] v2 signed -> <LAB>\replay\b1.apk
 --- bulk ---
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f1.doctor.dex]:[doctor count=1 sha=b4de9cdc8cf58f8a
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f2.doctor.dex]:[doctor count=1 sha=3dba4914057a787e
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f3.doctor.dex]:[doctor count=1 sha=85a6396095a699ce
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f4.doctor.dex]:[doctor count=1 sha=837b12721b688717
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f5.doctor.dex]:[doctor count=1 sha=9bec98d4c07e9330
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f6.doctor.dex]:[doctor count=1 sha=c99a20cf22d18517
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f7.doctor.dex]:[doctor count=1 sha=493a2be7f76379a3
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f8.doctor.dex]:[doctor count=1 sha=3ea72c150a5bad43
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f9.doctor.dex]:[doctor count=1 sha=627e11e9cbcf1acf
-BULK [doctor:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\hidden1.doctor.dex]:[doctor count=1 sha=ce6de0aa9ad982da
-BULK [doctor]:[doctor count=30 sha=7d120b3c8328f954
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f1.doctor.dex]:keep-nopwall count=501 sha=682ebee8e2219b74
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f2.doctor.dex]:keep-nopwall count=13285 sha=dad5e37994bc245a
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f3.doctor.dex]:keep-nopwall count=2 sha=db0aa0dca1cdf0fe
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f4.doctor.dex]:keep-nopwall count=4 sha=ef1020a7889bb2aa
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f7.doctor.dex]:keep-nopwall count=2 sha=e6cd35b27c279a68
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f8.doctor.dex]:keep-native count=3 sha=d18f905df01ca8af
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\f9.doctor.dex]:keep-nopwall count=2 sha=1a15e4e23141516e
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\hidden1.doctor.dex]:keep-native count=8 sha=1b786616fbd4bc09
-BULK [stubsafe:C:\Users\User\Documents\workspace\chrysalis-lab\b1-dexdata2\hidden1.doctor.dex]:keep-nopwall count=1824 sha=dfb1f6315410d2c0
+BULK [doctor:<LAB>\b1-dexdata2\f1.doctor.dex]:[doctor count=1 sha=659144ec5f819905
+BULK [doctor:<LAB>\b1-dexdata2\f2.doctor.dex]:[doctor count=1 sha=7f9a4f94724842cf
+BULK [doctor:<LAB>\b1-dexdata2\f3.doctor.dex]:[doctor count=1 sha=deaa542a458871a8
+BULK [doctor:<LAB>\b1-dexdata2\f4.doctor.dex]:[doctor count=1 sha=f439162233ecb986
+BULK [doctor:<LAB>\b1-dexdata2\f5.doctor.dex]:[doctor count=1 sha=cd24b3249c2ecdad
+BULK [doctor:<LAB>\b1-dexdata2\f6.doctor.dex]:[doctor count=1 sha=f8de4fd1fde76ce2
+BULK [doctor:<LAB>\b1-dexdata2\f7.doctor.dex]:[doctor count=1 sha=e8aca5a6a5d42a9e
+BULK [doctor:<LAB>\b1-dexdata2\f8.doctor.dex]:[doctor count=1 sha=6b2fd57f0b4963ee
+BULK [doctor:<LAB>\b1-dexdata2\f9.doctor.dex]:[doctor count=1 sha=c50d17731a4a3f39
+BULK [doctor:<LAB>\b1-dexdata2\hidden1.doctor.dex]:[doctor count=1 sha=8f8c879a4e12f2a2
+BULK [doctor]:[doctor count=30 sha=df9ca9575af2e414
+BULK [stubsafe:<LAB>\b1-dexdata2\f1.doctor.dex]:keep-nopwall count=501 sha=72e877711e214719
+BULK [stubsafe:<LAB>\b1-dexdata2\f2.doctor.dex]:keep-nopwall count=13285 sha=a34538fdea582df7
+BULK [stubsafe:<LAB>\b1-dexdata2\f3.doctor.dex]:keep-nopwall count=2 sha=124a7e59a6a42fac
+BULK [stubsafe:<LAB>\b1-dexdata2\f4.doctor.dex]:keep-nopwall count=4 sha=a1b123e3f993712c
+BULK [stubsafe:<LAB>\b1-dexdata2\f7.doctor.dex]:keep-nopwall count=2 sha=e56b30d36d2383cd
+BULK [stubsafe:<LAB>\b1-dexdata2\f8.doctor.dex]:keep-native count=3 sha=4685ab778c23a253
+BULK [stubsafe:<LAB>\b1-dexdata2\f9.doctor.dex]:keep-nopwall count=2 sha=29599a910c8e82c0
+BULK [stubsafe:<LAB>\b1-dexdata2\hidden1.doctor.dex]:keep-native count=8 sha=d019f93bdbc33167
+BULK [stubsafe:<LAB>\b1-dexdata2\hidden1.doctor.dex]:keep-nopwall count=1824 sha=058c547db5bb4449
