@@ -27,6 +27,16 @@ Golden files: trackb/golden/<battle>.golden — reviewable text. Two families:
 
 The suite never touches the device; device re-verification stays a human
 gate reserved for golden drift on a shared-predicate change.
+
+Portability semantics (the lock's honest boundary): the goldens ARE repo
+artifacts — anyone can read the frozen verdicts and a behavior-moving PR
+shows its golden diff in review even without running anything. The battle
+INPUTS are maintainer-machine assets (commercial packer output, ~100MB —
+user-side like the dexlib jars; the repo ships source only). Where no
+sample exists the suite SKIPS and, if nothing ran, exits loudly with
+NOT-EXERCISED — skipped is never passed. Portable, sample-free CI is the
+synthetic selftest's job; this gate runs on the machine where pipeline
+changes land.
 """
 import argparse
 import hashlib
@@ -173,11 +183,14 @@ def main():
     os.makedirs(GOLDEN_DIR, exist_ok=True)
 
     failures = 0
+    ran = 0
+    skipped = 0
     for name in names:
         packed, dexes, extra = reg[name]
         missing = [p for p in [_labdir(args, packed)]
                    + [_labdir(args, d) for d in dexes] if not os.path.exists(p)]
         if missing:
+            skipped += 1
             print('[replay:%s] SKIP — inputs not on this machine: %s'
                   % (name, missing[:3]))
             continue
@@ -190,6 +203,7 @@ def main():
             open(golden_path, 'w', encoding='utf-8', newline='\n').write(
                 '\n'.join(lines) + '\n')
             print('[replay:%s] golden written: %d lines' % (name, len(lines)))
+            ran += 1
             continue
         if not os.path.exists(golden_path):
             print('[replay:%s] FAIL — no golden (run --update-golden first)' % name)
@@ -198,6 +212,7 @@ def main():
         golden = open(golden_path, encoding='utf-8').read().splitlines()
         if golden == lines:
             print('[replay:%s] PASS — verdicts identical (%d lines)' % (name, len(lines)))
+            ran += 1
             continue
         failures += 1
         print('[replay:%s] DRIFT — verdicts moved:' % name)
@@ -208,7 +223,19 @@ def main():
         sys.exit('replay suite: %d battle(s) drifted — pipeline behavior '
                  'moved; either fix the regression or re-record the golden '
                  'with an intended-behavior-change entry' % failures)
-    print('replay suite: ALL LOCKED')
+    if ran == 0:
+        # NOT-EXERCISED IS NOT PASSED: without the maintainer sample set
+        # (chrysalis-lab — user-side assets, same policy as the dexlib
+        # jars; commercial packer output never enters the repo) the lock
+        # verifies nothing on this machine. Portable CI is the synthetic
+        # selftest's job; this gate runs where the pipeline changes land.
+        sys.exit('replay suite: NOT EXERCISED — 0 of %d battles runnable '
+                 '(sample set absent). Skipped is not passed; this gate '
+                 'belongs on the maintainer machine.' % len(names))
+    if skipped:
+        print('[replay] note: %d battle(s) skipped (samples absent) — '
+              'verdicts above cover the %d runnable' % (skipped, ran))
+    print('replay suite: ALL LOCKED (%d/%d runnable)' % (ran, len(names)))
 
 
 if __name__ == '__main__':
